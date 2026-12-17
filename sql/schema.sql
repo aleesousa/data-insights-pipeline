@@ -2,16 +2,22 @@
 -- Data Insights Pipeline — Schema
 -- =============================================================
 
-CREATE TABLE IF NOT EXISTS sales (
-    id          SERIAL PRIMARY KEY,
-    product     VARCHAR(200)   NOT NULL,
-    category    VARCHAR(100),
-    price       NUMERIC(10, 2) NOT NULL,
-    quantity    INT            NOT NULL DEFAULT 1,
-    rating      NUMERIC(3, 2),
-    sale_date   TIMESTAMP      NOT NULL DEFAULT NOW(),
-    source_api  VARCHAR(100)   DEFAULT 'fakestoreapi'
+CREATE TABLE IF NOT EXISTS products (
+    id           INTEGER PRIMARY KEY,
+    title        TEXT NOT NULL,
+    category     TEXT NOT NULL,
+    description  TEXT NOT NULL,
+    price        NUMERIC(12, 2) NOT NULL CHECK (price >= 0),
+    image        TEXT,
+    rating       NUMERIC(3, 2) CHECK (rating BETWEEN 0 AND 5),
+    rating_count INTEGER NOT NULL DEFAULT 0 CHECK (rating_count >= 0)
 );
 
-CREATE INDEX IF NOT EXISTS idx_sales_category  ON sales(category);
-CREATE INDEX IF NOT EXISTS idx_sales_sale_date ON sales(sale_date);
+CREATE TABLE IF NOT EXISTS insight_reports (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    markdown   TEXT NOT NULL
+);
+
+ALTER TABLE products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE insight_reports ENABLE ROW LEVEL SECURITY;

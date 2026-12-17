@@ -1,87 +1,83 @@
-"""
-ingest.py — Coleta dados da API e persiste no PostgreSQL.
-
-Fluxo:
-  1. Busca produtos em API_URL (FakeStore por padrão)
-  2. Salva JSON bruto em data/raw/
-  3. Insere/atualiza registros na tabela `sales`
-"""
+"""Coleta o catálogo da Fake Store e atualiza os produtos no PostgreSQL."""
 
 import json
 import logging
-import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from datetime import datetime
 
 import requests
-import psycopg2
 
-# Adiciona raiz do projeto ao path para importar config
-sys.path.insert(0, str(Path(__file__).parent))
-from config import API_URL, DB_CONFIG, DATA_RAW_PATH
+if __package__:
+    from .config import API_URL, DATA_RAW_PATH
+    from .db import cursor
+else:
+    from config import API_URL, DATA_RAW_PATH
+    from db import cursor
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger(__name__)
 
 
-# ── 1. Fetch ───────────────────────────────────────────────────
+class CatalogError(ValueError):
+    """Resposta inválida da fonte de produtos."""
+
+
 def fetch_data(url: str) -> list[dict]:
-    log.info(f"Buscando dados em {url} …")
     response = requests.get(url, timeout=15)
     response.raise_for_status()
     data = response.json()
-    log.info(f"{len(data)} registros recebidos.")
+    if not isinstance(data, list) or not data:
+        raise CatalogError("A fonte de produtos retornou um catálogo vazio ou inválido.")
     return data
 
 
-# ── 2. Persistência local (raw) ────────────────────────────────
-def save_raw(data: list[dict], path: str = DATA_RAW_PATH) -> None:
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    log.info(f"JSON bruto salvo em {path}")
+def save_raw(data: list[dict], path: str | Path = DATA_RAW_PATH) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-# ── 3. Inserção no banco ───────────────────────────────────────
 def load_to_db(data: list[dict]) -> None:
-    log.info("Conectando ao PostgreSQL …")
-    conn = psycopg2.connect(**DB_CONFIG)
-    cursor = conn.cursor()
+    rows = []
+    try:
+        for item in data:
+            rating = item.get("rating") or {}
+            rows.append((
+                int(item["id"]),
+                item["title"],
+                item["category"],
+                item.get("description", ""),
+                Decimal(str(item["price"])),
+                item.get("image"),
+                rating.get("rate"),
+                rating.get("count", 0),
+            ))
+    except (AttributeError, InvalidOperation, KeyError, TypeError, ValueError) as exc:
+        raise CatalogError("A fonte retornou um produto inválido.") from exc
 
-    inserted = 0
-    for item in data:
-        rating_rate = item.get("rating", {}).get("rate") if item.get("rating") else None
-        cursor.execute(
+    # A ordenação mantém a mesma ordem de aquisição de locks em importações simultâneas.
+    rows.sort(key=lambda row: row[0])
+    with cursor() as db:
+        db.executemany(
             """
-            INSERT INTO sales (product, category, price, quantity, rating, sale_date)
-            VALUES (%s, %s, %s, %s, %s, %s)
+            INSERT INTO products (id, title, category, description, price, image, rating, rating_count)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (id) DO UPDATE SET
+                title = EXCLUDED.title, category = EXCLUDED.category,
+                description = EXCLUDED.description, price = EXCLUDED.price,
+                image = EXCLUDED.image, rating = EXCLUDED.rating,
+                rating_count = EXCLUDED.rating_count
             """,
-            (
-                item.get("title", "Unknown")[:200],
-                item.get("category", "unknown")[:100],
-                float(item.get("price", 0)),
-                1,
-                rating_rate,
-                datetime.now(),
-            ),
+            rows,
         )
-        inserted += 1
-
-    conn.commit()
-    cursor.close()
-    conn.close()
-    log.info(f"{inserted} registros inseridos no banco.")
 
 
-# ── Main ───────────────────────────────────────────────────────
-def run():
+def run() -> int:
     data = fetch_data(API_URL)
     save_raw(data)
     load_to_db(data)
-    log.info("Ingestão concluída.")
+    log.info("%d produtos sincronizados.", len(data))
+    return len(data)
 
 
 if __name__ == "__main__":

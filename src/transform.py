@@ -1,94 +1,55 @@
-"""
-transform.py — Lê o banco, transforma e exporta sumário para CSV.
+"""Calcula métricas do catálogo e prepara o contexto enviado ao Ollama."""
 
-Transformações aplicadas:
-  - total_revenue por produto  (price × quantity)
-  - médias e rankings por categoria
-  - exporta data/raw/summary.csv para alimentar analyze.py
-"""
-
-import sys
-import logging
-from pathlib import Path
+import json
 
 import pandas as pd
-import psycopg2
 
-sys.path.insert(0, str(Path(__file__).parent))
-from config import DB_CONFIG, DATA_SUMMARY_PATH
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-)
-log = logging.getLogger(__name__)
+if __package__:
+    from .config import DATA_SUMMARY_PATH
+    from .db import list_products
+else:
+    from config import DATA_SUMMARY_PATH
+    from db import list_products
 
 
-# ── 1. Extração ────────────────────────────────────────────────
-def extract_from_db() -> pd.DataFrame:
-    log.info("Lendo dados do PostgreSQL …")
-    conn = psycopg2.connect(**DB_CONFIG)
-    df = pd.read_sql("SELECT * FROM sales ORDER BY sale_date DESC", conn)
-    conn.close()
-    log.info(f"{len(df)} linhas carregadas.")
-    return df
+class EmptyCatalogError(ValueError):
+    """O catálogo ainda não contém produtos."""
 
 
-# ── 2. Transformação ───────────────────────────────────────────
-def transform(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    # Receita total por produto
-    df["total_revenue"] = df["price"] * df["quantity"]
-
-    # Sumário por categoria
-    category_summary = (
-        df.groupby("category")
-        .agg(
-            total_revenue=("total_revenue", "sum"),
-            avg_price=("price", "mean"),
-            avg_rating=("rating", "mean"),
-            num_products=("product", "count"),
-        )
-        .reset_index()
-        .sort_values("total_revenue", ascending=False)
+def transform(products: list[dict]) -> dict:
+    frame = pd.DataFrame(products, columns=["id", "title", "category", "price", "rating"])
+    frame[["price", "rating"]] = frame[["price", "rating"]].astype(float)
+    categories = (
+        frame.groupby("category", as_index=False)
+        .agg(products=("id", "size"), average_price=("price", "mean"), average_rating=("rating", "mean"))
+        .sort_values(["products", "category"], ascending=[False, True])
+        .round(2)
     )
-
-    # Top 5 produtos por receita
     top_products = (
-        df[["product", "category", "price", "quantity", "total_revenue", "rating"]]
-        .sort_values("total_revenue", ascending=False)
+        frame.dropna(subset=["rating"])
+        .sort_values(["rating", "id"], ascending=[False, True])
         .head(5)
     )
-
-    return category_summary, top_products
-
-
-# ── 3. Export ──────────────────────────────────────────────────
-def export_summary(category_summary: pd.DataFrame, top_products: pd.DataFrame) -> None:
-    Path(DATA_SUMMARY_PATH).parent.mkdir(parents=True, exist_ok=True)
-
-    # Junta tudo num único CSV legível pela IA
-    with open(DATA_SUMMARY_PATH, "w", encoding="utf-8") as f:
-        f.write("=== RESUMO POR CATEGORIA ===\n")
-        f.write(category_summary.to_string(index=False))
-        f.write("\n\n=== TOP 5 PRODUTOS POR RECEITA ===\n")
-        f.write(top_products.to_string(index=False))
-
-    log.info(f"Sumário exportado para {DATA_SUMMARY_PATH}")
+    average_price = frame["price"].mean()
+    return {
+        "product_count": len(frame),
+        "category_count": len(categories),
+        "average_price": None if frame.empty else round(float(average_price), 2),
+        "categories": json.loads(categories.to_json(orient="records")),
+        "top_products": json.loads(top_products.to_json(orient="records")),
+    }
 
 
-# ── Main ───────────────────────────────────────────────────────
-def run():
-    df = extract_from_db()
-    category_summary, top_products = transform(df)
+def run() -> str:
+    metrics = transform(list_products())
+    if not metrics["product_count"]:
+        raise EmptyCatalogError("Importe produtos antes de gerar insights.")
 
-    print("\n Resumo por Categoria:")
-    print(category_summary.to_string(index=False))
-    print("\n Top 5 Produtos:")
-    print(top_products.to_string(index=False))
-
-    export_summary(category_summary, top_products)
-    log.info("✅ Transformação concluída.")
+    summary = json.dumps(metrics, ensure_ascii=False, indent=2)
+    DATA_SUMMARY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    DATA_SUMMARY_PATH.write_text(summary + "\n", encoding="utf-8")
+    return summary
 
 
 if __name__ == "__main__":
-    run()
+    print(run())
