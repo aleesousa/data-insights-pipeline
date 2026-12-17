@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Insights</title>
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <script src="/static/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a class="brand" href="#produtos"><span aria-hidden="true">▥</span> Data Insights</a>
+      <nav aria-label="Seções do painel">
+        <a href="#produtos" id="products-link">Produtos</a>
+        <a href="#insights" id="insights-link">Insights</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <section id="products-panel" aria-labelledby="products-title">
+      <div class="page-heading">
+        <div>
+          <h1 id="products-title">Catálogo de produtos</h1>
+          <p>Explore os produtos importados da Fake Store.</p>
+        </div>
+        <button id="import" type="button">Sincronizar catálogo</button>
+      </div>
+      <div class="toolbar">
+        <label>Buscar produtos<input id="search" type="search" placeholder="Nome do produto"></label>
+        <label>Categoria<select id="category"><option value="">Todas as categorias</option></select></label>
+      </div>
+      <p id="products-status" class="status" role="status"></p>
+      <p id="product-count" class="count" role="status"></p>
+      <div id="product-grid" class="product-grid"></div>
+    </section>
+    <section id="insights-panel" aria-labelledby="insights-title" hidden>
+      <div class="page-heading">
+        <div>
+          <h1 id="insights-title">Insights do catálogo</h1>
+          <p>Acompanhe preços, categorias, avaliações e relatórios do Ollama.</p>
+        </div>
+        <button id="generate" type="button">Gerar relatório</button>
+      </div>
+      <p id="metrics-status" class="status" role="status"></p>
+      <dl class="metrics">
+        <div><dt>Produtos</dt><dd id="metric-products">—</dd></div>
+        <div><dt>Categorias</dt><dd id="metric-categories">—</dd></div>
+        <div><dt>Preço médio</dt><dd id="metric-price">—</dd></div>
+      </dl>
+      <div class="analysis-grid">
+        <section class="panel"><h2>Produtos por categoria</h2><ul id="category-chart" class="chart"></ul></section>
+        <section class="panel"><h2>Mais bem avaliados</h2><ol id="top-products" class="ranking"></ol></section>
+      </div>
+      <section class="panel reports">
+        <div class="report-heading">
+          <h2>Histórico de relatórios</h2>
+          <label id="report-picker" hidden>Relatório<select id="reports"></select></label>
+        </div>
+        <p id="report-status" class="status" role="status"></p>
+        <article id="report" class="report"></article>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
