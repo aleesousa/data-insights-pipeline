@@ -8,58 +8,126 @@
   <script src="/static/dashboard.js" defer></script>
 </head>
 <body>
-  <header class="header">
-    <div class="container header-inner">
-      <a class="brand" href="#produtos"><span aria-hidden="true">▥</span> Data Insights</a>
-      <nav aria-label="Seções do painel">
-        <a href="#produtos" id="products-link">Produtos</a>
-        <a href="#insights" id="insights-link">Insights</a>
-      </nav>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-brand" viewBox="0 0 24 24"><path d="M5 18v-5m7 5V8m7 10V4"/></symbol>
+    <symbol id="icon-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="icon-box" viewBox="0 0 24 24"><path d="m12 3 9 5v8l-9 5-9-5V8l9-5Zm0 18v-9m9-4-9 4-9-4m4.5-2.5 9 4.5"/></symbol>
+    <symbol id="icon-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm9 9-9 5-9-5m18 4-9 5-9-5"/></symbol>
+    <symbol id="icon-currency" viewBox="0 0 24 24"><path d="M12 2v20m5-15H9.5a2.5 2.5 0 0 0 0 5h5a2.5 2.5 0 0 1 0 5H7"/></symbol>
+    <symbol id="icon-spark" viewBox="0 0 24 24"><path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3Zm7 0v4m-2-2h4"/></symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></symbol>
+    <symbol id="icon-file" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10l-7-7Zm0 0v7h7M8 14h8m-8 3h5"/></symbol>
+    <symbol id="icon-sync" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5m11 0a8 8 0 0 0-14-5m-2 5a8 8 0 0 0 14 5"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="icon-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
+  </svg>
+  <a href="#main" class="skip-link">Pular para o conteúdo</a>
+  <aside class="sidebar" aria-label="Painel Data Insights">
+    <a class="brand" href="#insights">
+      <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#icon-brand"/></svg></span>
+      Data Insights
+    </a>
+    <nav aria-label="Navegação principal">
+      <a href="#insights" id="insights-link" aria-current="page">
+        <svg class="icon" aria-hidden="true"><use href="#icon-overview"/></svg> Visão geral
+      </a>
+      <a href="#produtos" id="products-link">
+        <svg class="icon" aria-hidden="true"><use href="#icon-box"/></svg> Produtos
+      </a>
+    </nav>
+    <div class="source">
+      <svg class="icon" aria-hidden="true"><use href="#icon-database"/></svg>
+      <div><span>Fonte dos dados</span><strong>Fake Store API</strong></div>
     </div>
-  </header>
-  <main class="container">
-    <section id="products-panel" aria-labelledby="products-title">
-      <div class="page-heading">
+  </aside>
+  <main id="main" class="workspace" tabindex="-1">
+    <noscript><p class="status error">Ative o JavaScript para usar o painel.</p></noscript>
+    <section id="insights-panel" aria-labelledby="insights-title">
+      <header class="page-heading">
         <div>
-          <h1 id="products-title">Catálogo de produtos</h1>
-          <p>Explore os produtos importados da Fake Store.</p>
+          <h1 id="insights-title">Visão geral</h1>
+          <p>Acompanhe as métricas do catálogo e gere relatórios com IA.</p>
         </div>
-        <button id="import" type="button">Sincronizar catálogo</button>
-      </div>
-      <div class="toolbar">
-        <label>Buscar produtos<input id="search" type="search" placeholder="Nome do produto"></label>
-        <label>Categoria<select id="category"><option value="">Todas as categorias</option></select></label>
-      </div>
-      <p id="products-status" class="status" role="status"></p>
-      <p id="product-count" class="count" role="status"></p>
-      <div id="product-grid" class="product-grid"></div>
-    </section>
-    <section id="insights-panel" aria-labelledby="insights-title" hidden>
-      <div class="page-heading">
-        <div>
-          <h1 id="insights-title">Insights do catálogo</h1>
-          <p>Acompanhe preços, categorias, avaliações e relatórios do Ollama.</p>
-        </div>
-        <button id="generate" type="button">Gerar relatório</button>
-      </div>
+        <button id="generate" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-spark"/></svg>
+          <span>Gerar relatório</span>
+        </button>
+      </header>
+
       <p id="metrics-status" class="status" role="status"></p>
       <dl class="metrics">
-        <div><dt>Produtos</dt><dd id="metric-products">—</dd></div>
-        <div><dt>Categorias</dt><dd id="metric-categories">—</dd></div>
-        <div><dt>Preço médio</dt><dd id="metric-price">—</dd></div>
+        <div>
+          <span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="#icon-box"/></svg></span>
+          <dt>Produtos no catálogo</dt><dd id="metric-products">—</dd>
+        </div>
+        <div>
+          <span class="metric-icon violet" aria-hidden="true"><svg class="icon"><use href="#icon-layers"/></svg></span>
+          <dt>Categorias</dt><dd id="metric-categories">—</dd>
+        </div>
+        <div>
+          <span class="metric-icon amber" aria-hidden="true"><svg class="icon"><use href="#icon-currency"/></svg></span>
+          <dt>Preço médio (USD)</dt><dd id="metric-price">—</dd>
+        </div>
       </dl>
-      <div class="analysis-grid">
-        <section class="panel"><h2>Produtos por categoria</h2><ul id="category-chart" class="chart"></ul></section>
-        <section class="panel"><h2>Mais bem avaliados</h2><ol id="top-products" class="ranking"></ol></section>
+
+      <div id="catalog-empty" class="notice" hidden>
+        <p>O catálogo ainda está vazio. Sincronize os produtos para gerar o primeiro relatório.</p>
+        <a href="#produtos">Abrir catálogo <span aria-hidden="true">→</span></a>
       </div>
-      <section class="panel reports">
+
+      <div class="analysis-grid">
+        <section class="panel" aria-labelledby="categories-title">
+          <div class="panel-heading">
+            <div><h2 id="categories-title">Produtos por categoria</h2><p>Distribuição dos itens no catálogo</p></div>
+            <span class="panel-icon" aria-hidden="true"><svg class="icon"><use href="#icon-brand"/></svg></span>
+          </div>
+          <ul id="category-chart" class="chart"></ul>
+        </section>
+        <section class="panel" aria-labelledby="ranking-title">
+          <div class="panel-heading">
+            <div><h2 id="ranking-title">Mais bem avaliados</h2><p>Até cinco produtos com as maiores notas</p></div>
+            <span class="panel-icon" aria-hidden="true"><svg class="icon"><use href="#icon-star"/></svg></span>
+          </div>
+          <ol id="top-products" class="ranking"></ol>
+        </section>
+      </div>
+
+      <section id="report-section" class="panel reports" aria-labelledby="reports-title">
         <div class="report-heading">
-          <h2>Histórico de relatórios</h2>
-          <label id="report-picker" hidden>Relatório<select id="reports"></select></label>
+          <div class="report-title">
+            <span class="panel-icon" aria-hidden="true"><svg class="icon"><use href="#icon-file"/></svg></span>
+            <div><h2 id="reports-title" tabindex="-1">Histórico de relatórios</h2><p>Consulte as análises geradas pelo Ollama.</p></div>
+          </div>
+          <label id="report-picker" hidden><span class="sr-only">Data do relatório</span><select id="reports"></select></label>
         </div>
         <p id="report-status" class="status" role="status"></p>
         <article id="report" class="report"></article>
       </section>
+    </section>
+
+    <section id="products-panel" aria-labelledby="products-title" hidden>
+      <header class="page-heading">
+        <div>
+          <h1 id="products-title">Catálogo de produtos</h1>
+          <p>Busque e filtre os produtos importados da Fake Store.</p>
+        </div>
+        <button id="import" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-sync"/></svg>
+          <span>Sincronizar catálogo</span>
+        </button>
+      </header>
+      <div class="toolbar panel">
+        <label for="search">Buscar por nome
+          <span class="search-field">
+            <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
+            <input id="search" type="search" placeholder="Digite o nome do produto">
+          </span>
+        </label>
+        <label for="category">Categoria<select id="category"><option value="">Todas as categorias</option></select></label>
+      </div>
+      <p id="products-status" class="status" role="status"></p>
+      <p id="product-count" class="count" role="status"></p>
+      <div id="product-grid" class="product-grid"></div>
     </section>
   </main>
 </body>
