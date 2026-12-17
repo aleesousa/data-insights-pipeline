@@ -1,148 +1,185 @@
 # Data Insights Pipeline com IA
 
-> Pipeline de dados end-to-end que coleta, processa e gera insights automáticos com IA — pronto para produção.
+Pipeline em Python que importa o catálogo da Fake Store API para o PostgreSQL, calcula métricas com Pandas e gera relatórios em português do Brasil com um modelo local no Ollama. Um painel web servido pelo FastAPI permite explorar os produtos, acompanhar as métricas e consultar relatórios anteriores.
 
----
+## Como funciona
 
-## Problema
-
-Empresas acumulam dados, mas raramente conseguem extrair valor deles com velocidade. Análises manuais são lentas, caras e não escalam. Insights ficam presos em planilhas que ninguém lê.
-
-## Solução
-
-Um pipeline automatizado que vai da coleta ao insight em minutos:
-
-```
-API Externa → Ingestão Python → PostgreSQL → Transformação → IA (Groq) → Relatório
-```
-
-Sem dashboards caros. Sem dependência de times de BI. Análise contínua, acionável e escalável.
-
----
-
-## Arquitetura
-
-```
-data-insights-pipeline/
-│
-├── src/
-│   ├── config.py       # Variáveis de ambiente centralizadas
-│   ├── ingest.py       # Coleta da API + persistência no banco
-│   ├── transform.py    # Transformações + exportação de sumário
-│   └── analyze.py      # Geração de insights com OpenAI
-│
-├── sql/
-│   └── schema.sql      # DDL da tabela sales
-│
-├── data/
-│   └── raw/            # JSON bruto + CSV sumário + relatório .md
-│
-├── requirements.txt
-├── .env                # Credenciais 
-└── README.md
+```text
+Fake Store API → Ingestão → PostgreSQL (products)
+                                 │
+                                 ├─→ FastAPI → Painel de produtos
+                                 │
+                                 └─→ Pandas → Métricas → Painel de insights
+                                                 │
+                                                 └─→ Ollama → PostgreSQL (insight_reports)
+                                                                     │
+                                                                     └─→ Histórico no painel
 ```
 
----
+1. **Ingestão.** Baixa o catálogo, grava a resposta em `data/raw/products.json` e insere ou atualiza cada produto pelo ID da fonte. Produtos ausentes em uma importação posterior permanecem no banco.
+2. **Transformação.** Calcula as métricas com base nos produtos armazenados no PostgreSQL. A execução da transformação por script e a geração de relatórios também gravam o resumo em `data/raw/summary.json`.
+3. **Análise.** Envia o resumo de métricas ao Ollama local e salva o Markdown gerado no PostgreSQL. Cada geração bem-sucedida cria uma entrada com ID e data de criação.
+4. **Consulta.** O FastAPI serve a API e os arquivos do painel. As métricas refletem o catálogo atual, enquanto cada relatório registra a análise feita no momento em que foi gerado.
 
-## Tecnologias
+### Métricas do catálogo
 
-| Camada        | Tecnologia           |
-|---------------|----------------------|
-| Linguagem     | Python 3.11+         |
-| Banco         | PostgreSQL           |
-| Transformação | Pandas               |
-| IA            | Groq (llama-3.3-70b) |
-| API Fonte     | FakeStore API        |
-| Config        | python-dotenv        |
+| Métrica | Como é calculada |
+| --- | --- |
+| Total de produtos e categorias | Contagem de itens persistidos e de categorias distintas. |
+| Preço médio | Média dos preços dos produtos, arredondada a duas casas decimais e exibida em USD no painel. |
+| Métricas por categoria | Quantidade de produtos, preço médio e nota média. O gráfico do painel exibe a quantidade por categoria. |
+| Produtos mais bem avaliados | Até cinco produtos com nota, ordenados por nota decrescente e por ID crescente em caso de empate. |
 
----
+As médias de notas consideram os produtos com nota disponível e atribuem o mesmo peso a cada um. O catálogo fornece preços e avaliações. O prompt orienta o modelo a se limitar a esses dados ao escrever o resumo executivo, os principais achados, os alertas e as recomendações.
 
-## Como rodar
+## Configuração
 
-### 1. Clone e instale dependências
+Você precisa de Python 3.11 ou superior, acesso à fonte de produtos e um banco PostgreSQL local ou no Supabase. O Ollama com um modelo instalado é necessário para gerar novos relatórios. Produtos, métricas e relatórios já salvos podem ser consultados com o Ollama desligado.
+
+### 1. Prepare o ambiente Python
 
 ```bash
 git clone https://github.com/aleesousa/data-insights-pipeline.git
 cd data-insights-pipeline
-pip install -r requirements.txt
+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp -n .env.example .env
 ```
 
-### 2. Configure o ambiente
+Se já tiver o repositório, execute os comandos a partir da criação do ambiente virtual. Os comandos usam um shell compatível com Bash ou Zsh.
+
+### 2. Configure o PostgreSQL
+
+**Supabase.** No projeto Supabase, abra **Connect**, copie a URI do **Session pooler** e configure `DATABASE_URL` no `.env`. Substitua o marcador pela senha do banco e codifique caracteres especiais da senha para uso na URI. Execute o conteúdo de [sql/schema.sql](sql/schema.sql) no **SQL Editor**. Ao usar `DATABASE_URL`, o aplicativo exige TLS por padrão. [Documentação de conexão ao PostgreSQL do Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres)
+
+**PostgreSQL local.** Deixe `DATABASE_URL` em branco e preencha as variáveis `DB_*`. Com o servidor ativo e o usuário `postgres` disponível, os comandos abaixo criam o banco padrão e aplicam o esquema. Se o banco já existir, execute apenas o segundo comando. Ajuste o host, a porta, o usuário e o nome do banco conforme o seu `.env`.
 
 ```bash
-cp .env.example .env
-# edite .env com suas credenciais
+psql -h localhost -p 5432 -U postgres -d postgres -c 'CREATE DATABASE dados;'
+psql -h localhost -p 5432 -U postgres -d dados -v ON_ERROR_STOP=1 -f sql/schema.sql
 ```
 
-### 3. Crie o banco
+O esquema cria `products` para armazenar o catálogo e `insight_reports` para guardar o histórico. Use no aplicativo a conexão do usuário que criou as tabelas, pois o esquema ativa a segurança em nível de linha (RLS) e o backend acessa o PostgreSQL diretamente. Em instalações anteriores, a tabela `sales` pode continuar no banco. Importe o catálogo para preencher `products`.
+
+#### Variáveis de ambiente
+
+Edite o arquivo `.env` criado a partir de [.env.example](.env.example). Mantenha as credenciais nesse arquivo, que é ignorado pelo Git.
+
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `DATABASE_URL` | Vazio | URI do PostgreSQL. Quando preenchida, tem precedência sobre as variáveis `DB_*`. |
+| `DB_NAME` | `dados` | Nome do banco na configuração local. |
+| `DB_USER` | `postgres` | Usuário do PostgreSQL. |
+| `DB_PASSWORD` | Vazio | Senha do usuário do PostgreSQL. |
+| `DB_HOST` | `localhost` | Host do PostgreSQL. |
+| `DB_PORT` | `5432` | Porta do PostgreSQL. |
+| `API_URL` | `https://fakestoreapi.com/products` | Endpoint que retorna o catálogo em JSON no formato da Fake Store. |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | Nome do modelo instalado no Ollama. |
+
+### 3. Prepare o Ollama
+
+Abra o aplicativo Ollama ou execute `ollama serve` em um terminal se o serviço ainda estiver parado. Em outro terminal, baixe o modelo padrão. [Download do Ollama](https://ollama.com/download)
 
 ```bash
-psql -U postgres -c "CREATE DATABASE dados;"
-psql -U postgres -d dados -f sql/schema.sql
+ollama pull qwen3.5:4b
 ```
 
-### 4. Execute o pipeline
+O backend envia os pedidos de geração para `http://127.0.0.1:11434/api/chat`. Para usar outro modelo local, baixe-o com `ollama pull` e ajuste `OLLAMA_MODEL` antes de iniciar o servidor.
+
+## Uso pelo painel
+
+Inicie o servidor a partir da raiz do projeto, com o ambiente virtual ativo.
 
 ```bash
-# Passo 1 — Ingestão
+python -m uvicorn src.api:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+1. Abra o [painel Data Insights](http://127.0.0.1:8000). Na aba **Produtos**, clique em **Sincronizar catálogo** para fazer a primeira importação.
+2. Busque produtos pelo título ou filtre por categoria. Os cartões exibem imagem, preço, nota e quantidade de avaliações quando há nota disponível.
+3. Abra a aba **Insights** para consultar os totais, o preço médio, a distribuição por categoria e os produtos mais bem avaliados. As métricas abrangem todo o catálogo, independentemente dos filtros da aba **Produtos**.
+4. Clique em **Gerar relatório** e aguarde o Ollama. Selecione a data no **Histórico de relatórios** para consultar uma análise anterior.
+
+Use um único worker para que o bloqueio em memória da API impeça importações e gerações simultâneas. Esses POSTs ficam abertos até a conclusão da operação.
+
+## Uso pela API
+
+Com o servidor ativo, abra a [documentação interativa do FastAPI](http://127.0.0.1:8000/docs).
+
+| Método e rota | Retorno |
+| --- | --- |
+| `GET /` | Painel web. |
+| `GET /health` | JSON `{"status":"ok"}`. Verifica apenas se a API responde. |
+| `GET /products` | Lista JSON dos produtos armazenados, ordenada por ID. |
+| `POST /products/import` | Sincroniza o catálogo e retorna o campo JSON `imported` com a quantidade de itens recebidos e processados. |
+| `GET /insights/metrics` | JSON com totais, preço médio, métricas por categoria e ranking por nota. |
+| `POST /insights` | Gera, salva e retorna um relatório em `text/markdown`. |
+| `GET /insights` | Retorna o relatório mais recente em `text/markdown`. |
+| `GET /insights/history` | Lista JSON com `id` e `created_at` de cada relatório, começando pelo mais recente. |
+| `GET /insights/history/{report_id}` | Retorna o relatório do ID indicado em `text/markdown`. |
+| `POST /pipeline/run` | Sincroniza o catálogo e gera um relatório em uma única chamada. Retorna o Markdown. |
+
+### Exemplo de execução
+
+```bash
+curl -fsS http://127.0.0.1:8000/health
+curl -fsS -X POST http://127.0.0.1:8000/products/import
+curl -fsS http://127.0.0.1:8000/insights/metrics
+curl -fsS -X POST http://127.0.0.1:8000/insights
+curl -fsS http://127.0.0.1:8000/insights/history
+```
+
+Os POSTs dispensam corpo na requisição. Para executar as duas etapas em uma chamada, use `curl -fsS -X POST http://127.0.0.1:8000/pipeline/run`. O pipeline grava os produtos antes da análise. Se a geração falhar, repita apenas `POST /insights` para reaproveitar o catálogo importado.
+
+## Uso por scripts
+
+É possível executar cada etapa diretamente, com o banco configurado e o ambiente virtual ativo.
+
+```bash
 python src/ingest.py
-
-# Passo 2 — Transformação
 python src/transform.py
-
-# Passo 3 — Insights com IA
 python src/analyze.py
 ```
 
----
+| Script | Resultado |
+| --- | --- |
+| `src/ingest.py` | Salva a resposta bruta em `data/raw/products.json` e sincroniza a tabela `products`. |
+| `src/transform.py` | Lê o catálogo do banco, grava `data/raw/summary.json` e imprime o resumo. |
+| `src/analyze.py` | Recalcula e grava o resumo, chama o Ollama, persiste o relatório na tabela `insight_reports` e imprime o Markdown. |
 
-## Resultado
+Execute `src/transform.py` separadamente para inspecionar as métricas sem chamar o Ollama. Os arquivos em `data/raw/` são gerados durante a execução e ignorados pelo Git.
 
-Ao final do pipeline você terá:
+## Solução de problemas
 
-- **Dados estruturados** no PostgreSQL, prontos para consultas
-- **Sumário analítico** em `data/raw/summary.csv`
-- **Relatório de insights** em `data/raw/insights.md`, gerado por IA
+| Sintoma | O que verificar |
+| --- | --- |
+| `/health` responde, mas o catálogo retorna HTTP 503 | Confira as credenciais, o host e a porta do PostgreSQL. Aplique `sql/schema.sql` no mesmo banco configurado no `.env`. |
+| HTTP 409 ao gerar relatório | Sincronize o catálogo se ele estiver vazio. Se outra operação estiver em andamento, aguarde sua conclusão. |
+| HTTP 502 ao sincronizar o catálogo | Verifique a conectividade com `API_URL` e se a fonte responde com uma lista JSON de produtos. |
+| HTTP 502 ao gerar relatório | Confirme que o Ollama está ativo na porta `11434`, confira `ollama list` e baixe o modelo configurado se necessário. Mensagens de tempo limite ou relatório vazio aparecem no painel. |
+| HTTP 404 ao consultar um relatório | Gere o primeiro relatório ou consulte `GET /insights/history` para obter um ID existente. |
 
-Exemplo de output do `analyze.py`:
+## Estrutura do projeto
 
+```text
+.
+├── .env.example       # Modelo de configuração
+├── requirements.txt   # Dependências Python
+├── sql/
+│   └── schema.sql      # Tabelas do catálogo e dos relatórios
+└── src/
+    ├── api.py          # Rotas FastAPI e integração com o painel
+    ├── config.py       # Variáveis de ambiente e caminhos
+    ├── db.py           # Conexões PostgreSQL com psycopg2
+    ├── ingest.py       # Coleta HTTP e atualização do catálogo
+    ├── transform.py    # Agregações com Pandas
+    ├── analyze.py      # Geração de relatórios com Ollama
+    └── static/
+        ├── index.html
+        ├── dashboard.css
+        └── dashboard.js
 ```
-============================================================
-INSIGHTS GERADOS PELA IA
-============================================================
-
-📌 Resumo Executivo
-A categoria "electronics" concentra 42% da receita total, com ticket
-médio 3x superior às demais categorias. A base de produtos tem boa
-cobertura de avaliações (média 3.9/5).
-
-🔍 Principais Achados
-• Receita total: $1.847 | Categorias ativas: 4
-• "Electronics" lidera com $780 (+42% do total)
-• Produto mais lucrativo: "Fjallraven Backpack" — $109,95
-• Rating médio da categoria top: 4.1
-
-⚠️ Alertas
-• Categoria "women's clothing" com menor ticket médio ($28)
-• Concentração de receita em uma única categoria = risco
-
-🚀 Recomendações
-1. Ampliar mix de "electronics" com produtos de maior giro
-2. Testar bundle de "women's clothing" para elevar ticket
-3. Monitorar rating abaixo de 3.5 como sinal de churn
-============================================================
-```
-
----
-
-## Próximos passos (roadmap)
-
-- [ ] Agendamento via Airflow ou cron
-- [ ] Suporte a múltiplas APIs de fonte
-- [ ] Dashboard com Streamlit
-- [ ] Alertas automáticos por e-mail
-
----
 
 ## Autor
 
