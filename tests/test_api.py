@@ -1,4 +1,4 @@
-"""Testes das rotas HTTP com o TestClient, sem acessar o banco, a Fake Store nem o Ollama."""
+"""Testes das rotas HTTP com o TestClient, sem acessar o banco, a Fake Store nem o LLM."""
 
 import logging
 import unittest
@@ -171,7 +171,7 @@ class RelatoriosTest(ApiTestCase):
         self.assertError(self.client.post("/insights"), 409, "Importe produtos antes.")
 
     def test_falha_do_ollama(self):
-        self.patch(api.analyze, "run", side_effect=analyze.OllamaError("Ollama indisponível."))
+        self.patch(api.analyze, "run", side_effect=analyze.LLMError("Ollama indisponível."))
         self.assertError(self.client.post("/insights"), 502, "Ollama indisponível.")
 
     def test_relatorio_rejeitado_pela_validacao(self):
@@ -248,7 +248,7 @@ class ExecucaoExclusivaTest(ApiTestCase):
         generate.assert_not_called()
 
     def test_libera_o_bloqueio_apos_falha(self):
-        self.patch(api.analyze, "run", side_effect=analyze.OllamaError("falhou"))
+        self.patch(api.analyze, "run", side_effect=analyze.LLMError("falhou"))
         self.assertEqual(self.client.post("/insights").status_code, 502)
         self.assertFalse(api.pipeline_lock.locked())
 

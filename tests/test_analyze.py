@@ -1,4 +1,4 @@
-"""Testes dos achados, da validação e da montagem do relatório, sem acessar o Ollama nem o banco."""
+"""Testes dos achados, da validação e da montagem do relatório, sem acessar o LLM nem o banco."""
 
 import json
 import unittest
@@ -106,11 +106,11 @@ class ParseInsightsTest(unittest.TestCase):
 
     def test_resposta_fora_do_formato(self):
         for content in ["texto solto", json.dumps({"resumo": "x"}), json.dumps({**VALID, "alertas": "x"})]:
-            with self.subTest(content=content), self.assertRaises(analyze.OllamaError):
+            with self.subTest(content=content), self.assertRaises(analyze.LLMError):
                 analyze.parse_insights(content)
 
     def test_resposta_incompleta(self):
-        with self.assertRaises(analyze.OllamaError):
+        with self.assertRaises(analyze.LLMError):
             analyze.parse_insights(json.dumps({**VALID, "recomendacoes": [" "]}))
 
 
@@ -171,8 +171,8 @@ class RunTest(unittest.TestCase):
         save.assert_not_called()
 
     def test_erro_de_validacao_e_tratado_como_falha_do_modelo(self):
-        # A API converte OllamaError em HTTP 502 com a mensagem em português.
-        self.assertTrue(issubclass(analyze.ReportValidationError, analyze.OllamaError))
+        # A API converte LLMError em HTTP 502 com a mensagem em português.
+        self.assertTrue(issubclass(analyze.ReportValidationError, analyze.LLMError))
 
 
 if __name__ == "__main__":
