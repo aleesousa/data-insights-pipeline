@@ -1,6 +1,8 @@
 """Gera insights com um modelo local no Ollama."""
 
+import json
 import logging
+import re
 from datetime import datetime
 import requests
 
@@ -41,8 +43,62 @@ Estruture sua resposta em:
 """.strip()
 
 
+MAX_ATTEMPTS = 2
+MONEY_PATTERN = re.compile(r"(US\$|R\$)\s*(\d(?:[\d.,]*\d)?)")
+FORBIDDEN_PATTERN = re.compile(
+    r"\b(vendas?|vendid[oa]s?|receitas?|faturamento|demandas?)\b", re.IGNORECASE
+)
+
+
 class OllamaError(RuntimeError):
     """Falha na comunicação com o Ollama ou na resposta do modelo."""
+
+
+class ReportValidationError(OllamaError):
+    """O relatório gerado contradiz as métricas ou as restrições do prompt."""
+
+
+def parse_amount(text: str) -> float:
+    """Converte valores como 332.50, 332,50, 1.234,56 e 1,234.56 em número."""
+    if "," in text and "." in text:
+        decimal = "," if text.rfind(",") > text.rfind(".") else "."
+        thousands = "." if decimal == "," else ","
+        return float(text.replace(thousands, "").replace(decimal, "."))
+    if "," in text:
+        return float(text.replace(",", "."))
+    if "." in text and len(text.rsplit(".", 1)[1]) == 3:
+        return float(text.replace(".", ""))
+    return float(text)
+
+
+def known_prices(metrics) -> set[float]:
+    """Reúne todos os preços e preços médios presentes nas métricas."""
+    prices = set()
+    if isinstance(metrics, dict):
+        for key, value in metrics.items():
+            if key in ("price", "average_price") and isinstance(value, (int, float)):
+                prices.add(round(float(value), 2))
+            else:
+                prices |= known_prices(value)
+    elif isinstance(metrics, list):
+        for item in metrics:
+            prices |= known_prices(item)
+    return prices
+
+
+def validate_report(content: str, metrics: dict) -> list[str]:
+    """Lista os problemas do relatório; uma lista vazia indica um relatório válido."""
+    problems = []
+    prices = known_prices(metrics)
+    for currency, amount in MONEY_PATTERN.findall(content):
+        if currency == "R$":
+            problems.append("valores em reais (R$), mas os preços estão em US$")
+        if round(parse_amount(amount), 2) not in prices:
+            problems.append(f"valor ausente das métricas ({currency} {amount})")
+    terms = sorted({match.lower() for match in FORBIDDEN_PATTERN.findall(content)})
+    if terms:
+        problems.append("menção a dados fora do catálogo (" + ", ".join(terms) + ")")
+    return list(dict.fromkeys(problems))
 
 
 def generate_insights(summary: str) -> str:
@@ -83,8 +139,22 @@ def generate_insights(summary: str) -> str:
     return content.strip()
 
 
+def generate_valid_insights(summary: str) -> str:
+    metrics = json.loads(summary)
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        insights = generate_insights(summary)
+        problems = validate_report(insights, metrics)
+        if not problems:
+            return insights
+        log.warning("Relatório rejeitado (tentativa %d/%d): %s", attempt, MAX_ATTEMPTS, "; ".join(problems))
+    raise ReportValidationError(
+        f"O relatório gerado foi rejeitado e não foi salvo: {'; '.join(problems)}. "
+        "Tente novamente ou use um modelo maior."
+    )
+
+
 def run() -> str:
-    insights = generate_insights(transform.run())
+    insights = generate_valid_insights(transform.run())
     timestamp = datetime.now().strftime("%d/%m/%Y %H:%M")
     report = f"# Insights — {timestamp}\n\n{insights}\n"
     save_report(report)
