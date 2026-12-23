@@ -29,6 +29,7 @@ Fake Store API → Ingestão → PostgreSQL (products)
 | Preço médio | Média dos preços dos produtos, arredondada a duas casas decimais e exibida em USD no painel. |
 | Métricas por categoria | Quantidade de produtos, preço médio e nota média. O gráfico do painel exibe a quantidade por categoria. |
 | Produtos mais bem avaliados | Até cinco produtos com nota, ordenados por nota decrescente e por ID crescente em caso de empate. |
+| Destaques (`highlights`) | Comparações prontas para o relatório: categoria mais cara e mais barata, razão entre os dois preços médios, categorias acima do preço médio geral, categoria mais bem avaliada e pior avaliada (sem considerar categorias sem nota), e produtos mais caro e mais barato. Usam as médias arredondadas da tabela por categoria, e os empates são resolvidos pelo nome da categoria ou pelo menor ID. O modelo recebe esses destaques para não precisar comparar números sozinho. |
 
 As médias de notas consideram os produtos com nota disponível e atribuem o mesmo peso a cada um. O catálogo fornece preços e avaliações. O prompt orienta o modelo a se limitar a esses dados ao escrever o resumo executivo, os principais achados, os alertas e as recomendações.
 
@@ -113,7 +114,7 @@ Com o servidor ativo, abra a [documentação interativa do FastAPI](http://127.0
 | `GET /health` | JSON `{"status":"ok"}`. Verifica apenas se a API responde. |
 | `GET /products` | Lista JSON dos produtos armazenados, ordenada por ID. |
 | `POST /products/import` | Sincroniza o catálogo e retorna o campo JSON `imported` com a quantidade de itens recebidos e processados. |
-| `GET /insights/metrics` | JSON com totais, preço médio, métricas por categoria e ranking por nota. |
+| `GET /insights/metrics` | JSON com totais, preço médio, métricas por categoria, ranking por nota e destaques. |
 | `POST /insights` | Gera, salva e retorna um relatório em `text/markdown`. |
 | `GET /insights` | Retorna o relatório mais recente em `text/markdown`. |
 | `GET /insights/history` | Lista JSON com `id` e `created_at` de cada relatório, começando pelo mais recente. |
@@ -150,6 +151,14 @@ python src/analyze.py
 
 Execute `src/transform.py` separadamente para inspecionar as métricas sem chamar o Ollama. Os arquivos em `data/raw/` são gerados durante a execução e ignorados pelo Git.
 
+## Testes
+
+Os testes usam dados fixos e não acessam o banco, a Fake Store nem o Ollama.
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
 ## Solução de problemas
 
 | Sintoma | O que verificar |
@@ -168,17 +177,19 @@ Execute `src/transform.py` separadamente para inspecionar as métricas sem chama
 ├── requirements.txt   # Dependências Python
 ├── sql/
 │   └── schema.sql      # Tabelas do catálogo e dos relatórios
-└── src/
-    ├── api.py          # Rotas FastAPI e integração com o painel
-    ├── config.py       # Variáveis de ambiente e caminhos
-    ├── db.py           # Conexões PostgreSQL com psycopg2
-    ├── ingest.py       # Coleta HTTP e atualização do catálogo
-    ├── transform.py    # Agregações com Pandas
-    ├── analyze.py      # Geração de relatórios com Ollama
-    └── static/
-        ├── index.html
-        ├── dashboard.css
-        └── dashboard.js
+├── src/
+│   ├── api.py          # Rotas FastAPI e integração com o painel
+│   ├── config.py       # Variáveis de ambiente e caminhos
+│   ├── db.py           # Conexões PostgreSQL com psycopg2
+│   ├── ingest.py       # Coleta HTTP e atualização do catálogo
+│   ├── transform.py    # Agregações com Pandas
+│   ├── analyze.py      # Geração de relatórios com Ollama
+│   └── static/
+│       ├── index.html
+│       ├── dashboard.css
+│       └── dashboard.js
+└── tests/
+    └── test_transform.py  # Métricas e destaques com dados fixos
 ```
 
 ## Autor
