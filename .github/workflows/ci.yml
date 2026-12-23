@@ -43,3 +43,23 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -t . -v
+
+  docker:
+    name: Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sobe o banco e a API
+        run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Verifica a API e o esquema do banco
+        run: |
+          curl -fsS http://127.0.0.1:8000/health
+          # Lê as tabelas criadas pelo sql/schema.sql: o catálogo começa vazio.
+          test "$(curl -fsS http://127.0.0.1:8000/products)" = "[]"
+          test "$(curl -fsS http://127.0.0.1:8000/insights/history)" = "[]"
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+      - name: Encerra
+        if: always()
+        run: docker compose down --volumes
