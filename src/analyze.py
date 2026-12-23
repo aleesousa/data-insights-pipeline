@@ -281,12 +281,12 @@ def generate_valid_insights(findings: list[str], metrics: dict) -> dict:
 # ── Relatório ──────────────────────────────────────────────────
 
 def render_report(timestamp: str, findings: list[str], parts: dict) -> str:
-    lines = [f"# Insights — {timestamp}", "", "## 📌 Resumo Executivo", "", parts["resumo"], "",
-             "## 🔍 Principais Achados", ""]
+    lines = [f"# Relatório de {timestamp}", "", "## Resumo executivo", "", parts["resumo"], "",
+             "## Principais achados", ""]
     lines += [f"- {finding}" for finding in findings]
-    lines += ["", "## ⚠️ Alertas ou Riscos", ""]
+    lines += ["", "## Alertas e riscos", ""]
     lines += [f"- {alert}" for alert in parts["alertas"]]
-    lines += ["", "## 🚀 Recomendações", ""]
+    lines += ["", "## Recomendações", ""]
     lines += [f"{i}. {item}" for i, item in enumerate(parts["recomendacoes"], 1)]
     return "\n".join(lines) + "\n"
 

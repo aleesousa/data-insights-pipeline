@@ -117,8 +117,41 @@ dd { margin: 3px 0 0; font-size: clamp(1.36rem, 3vw, 2rem); line-height: 1.14; l
 .report-heading { flex-wrap: wrap; align-items: center; }
 .report-title { display: flex; gap: 12px; align-items: center; }
 .report-heading select { width: auto; max-width: 100%; }
-.report { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 4px; max-width: 78ch; overflow-wrap: anywhere; }
-.report h3, .report p { margin: 12px 0; }
+.report {
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 26px;
+  overflow-wrap: anywhere;
+}
+.report h3, .report h4, .report p, .report ol, .report ul { margin: 0; }
+.report-title-text { font-family: var(--serif); font-size: clamp(1.45rem, 2.6vw, 1.85rem); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; }
+.report-section { margin-top: 30px; }
+.report-section-heading { margin-bottom: 14px; }
+.report-section-heading h4 { font-size: 1rem; font-weight: 700; letter-spacing: -.01em; }
+.report-section-heading p { margin-top: 2px; color: var(--muted); font-size: .82rem; }
+
+.report-resumo { margin-top: 18px; max-width: 64ch; }
+.report-resumo .report-section-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.report-resumo p { font-family: var(--serif); font-size: clamp(1.1rem, 1.9vw, 1.3rem); line-height: 1.6; }
+.report-resumo p + p { margin-top: .8em; }
+
+.report-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px 44px; margin-top: 34px; padding-top: 4px; }
+.report-columns .report-section { margin-top: 0; }
+
+.report-recomendacoes ol { counter-reset: priority; list-style: none; padding: 0; display: grid; gap: 18px; }
+.report-recomendacoes li { counter-increment: priority; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); column-gap: 12px; font-family: var(--serif); font-size: 1.04rem; line-height: 1.6; max-width: 60ch; }
+.report-recomendacoes li::before { content: counter(priority); font-size: 2.15rem; line-height: 1; font-weight: 600; color: var(--gold-text); text-align: right; font-variant-numeric: lining-nums; }
+
+.report-alertas ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+.report-alertas li { padding: 11px 14px; border-left: 3px solid var(--gold-icon); border-radius: 0 8px 8px 0; background: var(--tint); font-size: .9rem; line-height: 1.55; }
+
+.report-achados { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); }
+.report-achados ul { list-style: none; padding: 0; columns: 2 30ch; column-gap: 40px; }
+.report-achados li { break-inside: avoid; padding: 9px 0; border-bottom: 1px solid var(--line); color: var(--ink); font-size: .87rem; line-height: 1.55; }
+
+.report-generic p, .report-generic li { max-width: 70ch; line-height: 1.6; }
+.report-generic ul, .report-generic ol { padding-left: 1.2em; display: grid; gap: 6px; }
 
 .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 265px); gap: 16px; }
 label { display: grid; gap: 6px; min-width: 0; font-size: .85rem; font-weight: 700; }
@@ -159,7 +192,10 @@ input:focus-visible, select:focus-visible { border-color: var(--gold-icon); outl
   .sidebar { padding-inline: 16px; }
   .workspace { padding-inline: 16px; }
   .page-heading { margin-bottom: 20px; }
-  .toolbar, .analysis-grid { grid-template-columns: 1fr; }
+  .toolbar, .analysis-grid, .report-columns { grid-template-columns: 1fr; }
+  .report-columns { gap: 30px; }
+  .report-recomendacoes li { grid-template-columns: 1.9rem minmax(0, 1fr); }
+  .report-recomendacoes li::before { font-size: 1.75rem; }
   .metrics { gap: 8px; }
   .metrics > div { padding: 10px; }
   .metric-icon { width: 32px; height: 32px; margin-bottom: 7px; }
