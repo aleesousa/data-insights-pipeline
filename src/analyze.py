@@ -1,4 +1,4 @@
-"""Gera insights com um modelo local no Ollama."""
+"""Monta relatórios com fatos calculados no código e interpretação de um modelo local no Ollama."""
 
 import json
 import logging
@@ -22,29 +22,46 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 OLLAMA_CHAT_URL = "http://127.0.0.1:11434/api/chat"
+MAX_ATTEMPTS = 2
+
+# Os mesmos nomes exibidos no painel (src/static/dashboard.js).
+CATEGORY_LABELS = {
+    "electronics": "Eletrônicos",
+    "jewelery": "Joias",
+    "men's clothing": "Moda masculina",
+    "women's clothing": "Moda feminina",
+}
 
 SYSTEM_PROMPT = """
 Você é um analista de dados sênior especializado em e-commerce.
-Analise as métricas do catálogo e gere insights acionáveis para uma equipe não técnica.
-Escreva em português do Brasil e baseie seus achados apenas nos dados fornecidos.
-Os dados descrevem produtos, preços e avaliações. Não infira vendas, receita ou demanda
-e não crie seções sobre produtos mais vendidos.
-Os preços estão em dólares americanos: escreva os valores como US$ (por exemplo, US$ 26,29).
-Para comparações entre categorias e produtos, use o campo "highlights", que já traz a
-categoria mais cara, a mais barata, a mais bem avaliada, a pior avaliada e os produtos
-extremos. Não calcule médias, diferenças ou rankings por conta própria: cite os números
-exatamente como aparecem nos dados, sempre com a categoria a que pertencem.
+Você recebe os principais achados de um catálogo de produtos, já calculados e conferidos.
+Interprete esses achados para uma equipe não técnica, em português do Brasil.
 
-Estruture sua resposta em:
-1. 📌 Resumo Executivo (2–3 frases)
-2. 🔍 Principais Achados (bullet points com números)
-3. ⚠️ Alertas ou Riscos
-4. 🚀 Recomendações (priorizadas por impacto)
+Regras:
+- Use apenas os achados fornecidos. Não invente fatos nem faça comparações que eles não fazem.
+- Evite números: eles já aparecem no relatório, ao lado do seu texto. Se precisar de um,
+  copie-o exatamente como está nos achados. Nunca calcule nem estime valores.
+- Chame as categorias pelos nomes usados nos achados.
+- Os dados tratam apenas de preços e avaliações. Não fale de vendas, receita, faturamento
+  ou demanda.
+
+Responda em JSON com:
+- "resumo": resumo executivo em duas ou três frases;
+- "alertas": de dois a quatro alertas ou riscos;
+- "recomendacoes": de três a quatro recomendações, da mais para a menos importante.
 """.strip()
 
+RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "resumo": {"type": "string"},
+        "alertas": {"type": "array", "items": {"type": "string"}},
+        "recomendacoes": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["resumo", "alertas", "recomendacoes"],
+}
 
-MAX_ATTEMPTS = 2
-MONEY_PATTERN = re.compile(r"(US\$|R\$)\s*(\d(?:[\d.,]*\d)?)")
+NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 FORBIDDEN_PATTERN = re.compile(
     r"\b(vendas?|vendid[oa]s?|receitas?|faturamento|demandas?)\b", re.IGNORECASE
 )
@@ -55,63 +72,138 @@ class OllamaError(RuntimeError):
 
 
 class ReportValidationError(OllamaError):
-    """O relatório gerado contradiz as métricas ou as restrições do prompt."""
+    """O texto do modelo desrespeita as restrições do prompt."""
 
 
-def parse_amount(text: str) -> float:
-    """Converte valores como 332.50, 332,50, 1.234,56 e 1,234.56 em número."""
-    if "," in text and "." in text:
-        decimal = "," if text.rfind(",") > text.rfind(".") else "."
-        thousands = "." if decimal == "," else ","
-        return float(text.replace(thousands, "").replace(decimal, "."))
-    if "," in text:
-        return float(text.replace(",", "."))
-    if "." in text and len(text.rsplit(".", 1)[1]) == 3:
-        return float(text.replace(".", ""))
-    return float(text)
+# ── Fatos calculados ───────────────────────────────────────────
+
+def money(value: float) -> str:
+    text = f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"US$ {text}"
 
 
-def known_prices(metrics) -> set[float]:
-    """Reúne todos os preços e preços médios presentes nas métricas."""
-    prices = set()
-    if isinstance(metrics, dict):
-        for key, value in metrics.items():
-            if key in ("price", "average_price") and isinstance(value, (int, float)):
-                prices.add(round(float(value), 2))
-            else:
-                prices |= known_prices(value)
-    elif isinstance(metrics, list):
-        for item in metrics:
-            prices |= known_prices(item)
-    return prices
+def decimal(value: float) -> str:
+    return f"{value:.2f}".replace(".", ",")
 
 
-def validate_report(content: str, metrics: dict) -> list[str]:
-    """Lista os problemas do relatório; uma lista vazia indica um relatório válido."""
-    problems = []
-    prices = known_prices(metrics)
-    for currency, amount in MONEY_PATTERN.findall(content):
-        if currency == "R$":
-            problems.append("valores em reais (R$), mas os preços estão em US$")
-        if round(parse_amount(amount), 2) not in prices:
-            problems.append(f"valor ausente das métricas ({currency} {amount})")
-    terms = sorted({match.lower() for match in FORBIDDEN_PATTERN.findall(content)})
-    if terms:
-        problems.append("menção a dados fora do catálogo (" + ", ".join(terms) + ")")
-    return list(dict.fromkeys(problems))
+def label(category: str) -> str:
+    return CATEGORY_LABELS.get(category, category)
 
 
-def generate_insights(summary: str) -> str:
+def enumerate_pt(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " e " + items[-1]
+
+
+def product_name(product: dict) -> str:
+    return product["title"].strip()
+
+
+def rating_text(rating: float | None) -> str:
+    return "sem avaliação" if rating is None else f"nota {decimal(rating)}"
+
+
+def build_findings(metrics: dict) -> list[str]:
+    """Descreve as métricas em frases prontas, sem passar pelo modelo."""
+    h = metrics["highlights"]
+    expensive, cheap = h["most_expensive_category"], h["cheapest_category"]
+    findings = [
+        f"O catálogo tem {metrics['product_count']} produtos em {metrics['category_count']} categorias, "
+        f"com preço médio geral de {money(metrics['average_price'])}."
+    ]
+
+    if expensive["category"] == cheap["category"]:
+        findings.append(f"{label(expensive['category'])} tem preço médio de {money(expensive['average_price'])}.")
+    else:
+        sentence = (
+            f"{label(expensive['category'])} é a categoria mais cara, com preço médio de "
+            f"{money(expensive['average_price'])}, e {label(cheap['category'])} é a mais barata, "
+            f"com {money(cheap['average_price'])}."
+        )
+        if h["category_price_ratio"]:
+            sentence += f" O preço médio da mais cara é {decimal(h['category_price_ratio'])} vezes o da mais barata."
+        findings.append(sentence)
+
+    above_products = h["products_above_average_price"]
+    findings.append(
+        f"{above_products} de {metrics['product_count']} produtos custam mais que o preço médio geral; "
+        f"os demais custam o mesmo ou menos."
+    )
+    above = [label(c) for c in h["categories_above_average_price"]]
+    below = [label(c["category"]) for c in metrics["categories"] if label(c["category"]) not in above]
+    if above:
+        verb = "fica" if len(above) == 1 else "ficam"
+        sentence = f"{enumerate_pt(above)} {verb} acima do preço médio geral"
+        if below:
+            verb_below = "fica" if len(below) == 1 else "ficam"
+            sentence += f", e {enumerate_pt(sorted(below))} {verb_below} no mesmo nível ou abaixo"
+        findings.append(sentence + ".")
+
+    best, worst = h["best_rated_category"], h["worst_rated_category"]
+    if best and best["category"] != worst["category"]:
+        findings.append(
+            f"{label(best['category'])} tem a maior nota média ({decimal(best['average_rating'])}), "
+            f"e {label(worst['category'])} tem a menor ({decimal(worst['average_rating'])})."
+        )
+    elif best:
+        findings.append(f"{label(best['category'])} tem nota média de {decimal(best['average_rating'])}.")
+
+    by_price = sorted(metrics["categories"], key=lambda c: (-c["average_price"], c["category"]))
+    findings.append(
+        "Categorias do maior para o menor preço médio: "
+        + ", ".join(f"{label(c['category'])} ({money(c['average_price'])})" for c in by_price) + "."
+    )
+    rated_categories = [c for c in metrics["categories"] if c["average_rating"] is not None]
+    if len(rated_categories) > 1:
+        by_rating = sorted(rated_categories, key=lambda c: (-c["average_rating"], c["category"]))
+        findings.append(
+            "Categorias da maior para a menor nota média: "
+            + ", ".join(f"{label(c['category'])} ({decimal(c['average_rating'])})" for c in by_rating) + "."
+        )
+
+    top, bottom = h["most_expensive_product"], h["cheapest_product"]
+    findings.append(
+        f"O produto mais caro é {product_name(top)} ({label(top['category'])}, {money(top['price'])}, "
+        f"{rating_text(top['rating'])}), e o mais barato é {product_name(bottom)} "
+        f"({label(bottom['category'])}, {money(bottom['price'])}, {rating_text(bottom['rating'])})."
+    )
+
+    for category in metrics["categories"]:
+        rating = category["average_rating"]
+        average = "sem avaliações" if rating is None else f"nota média de {decimal(rating)}"
+        plural = "produto" if category["products"] == 1 else "produtos"
+        findings.append(
+            f"{label(category['category'])}: {category['products']} {plural}, "
+            f"preço médio de {money(category['average_price'])} e {average}."
+        )
+
+    if metrics["top_products"]:
+        ranking = "; ".join(
+            f"{product_name(p)} ({label(p['category'])}, nota {decimal(p['rating'])})"
+            for p in metrics["top_products"]
+        )
+        findings.append(f"Produtos com as maiores notas: {ranking}.")
+    return findings
+
+
+def product_titles(metrics: dict) -> list[str]:
+    h = metrics["highlights"]
+    products = [*metrics["top_products"], h["most_expensive_product"], h["cheapest_product"]]
+    return sorted({product_name(p) for p in products}, key=len, reverse=True)
+
+
+# ── Interpretação pelo modelo ──────────────────────────────────
+
+def generate_insights(findings: list[str]) -> dict:
     log.info("Gerando insights com Ollama (%s) …", OLLAMA_MODEL)
-    timestamp = datetime.now().strftime("%d/%m/%Y %H:%M")
     payload = {
         "model": OLLAMA_MODEL,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"Dados:\n{summary}\n\nData: {timestamp}"},
+            {"role": "user", "content": "Achados:\n" + "\n".join(f"- {f}" for f in findings)},
         ],
         "stream": False,
         "think": False,
+        "format": RESPONSE_SCHEMA,
         "options": {"temperature": 0.4, "num_predict": 1000},
     }
     try:
@@ -136,16 +228,49 @@ def generate_insights(summary: str) -> str:
         raise OllamaError("O Ollama retornou uma resposta inválida.") from exc
     if not isinstance(content, str) or not content.strip():
         raise OllamaError("O modelo local retornou um relatório vazio.")
-    return content.strip()
+    return parse_insights(content)
 
 
-def generate_valid_insights(summary: str) -> str:
-    metrics = json.loads(summary)
+def parse_insights(content: str) -> dict:
+    try:
+        data = json.loads(content)
+        if not all(isinstance(data[key], list) for key in ("alertas", "recomendacoes")):
+            raise TypeError("alertas e recomendações devem ser listas")
+        parts = {
+            "resumo": data["resumo"].strip(),
+            "alertas": [item.strip() for item in data["alertas"] if item.strip()],
+            "recomendacoes": [item.strip() for item in data["recomendacoes"] if item.strip()],
+        }
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise OllamaError("O modelo local retornou um relatório fora do formato esperado.") from exc
+    if not all(parts.values()):
+        raise OllamaError("O modelo local retornou um relatório incompleto.")
+    return parts
+
+
+def validate_insights(parts: dict, findings: list[str], metrics: dict) -> list[str]:
+    """Lista os problemas do texto do modelo; uma lista vazia indica um texto válido."""
+    text = "\n".join([parts["resumo"], *parts["alertas"], *parts["recomendacoes"]])
+    problems = []
+    without_titles = text
+    for title in product_titles(metrics):
+        without_titles = without_titles.replace(title, "")
+    allowed = set(NUMBER_PATTERN.findall("\n".join(findings)))
+    unknown = [n for n in dict.fromkeys(NUMBER_PATTERN.findall(without_titles)) if n not in allowed]
+    if unknown:
+        problems.append("números ausentes dos achados (" + ", ".join(unknown) + ")")
+    terms = sorted({match.lower() for match in FORBIDDEN_PATTERN.findall(text)})
+    if terms:
+        problems.append("menção a dados fora do catálogo (" + ", ".join(terms) + ")")
+    return problems
+
+
+def generate_valid_insights(findings: list[str], metrics: dict) -> dict:
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        insights = generate_insights(summary)
-        problems = validate_report(insights, metrics)
+        parts = generate_insights(findings)
+        problems = validate_insights(parts, findings, metrics)
         if not problems:
-            return insights
+            return parts
         log.warning("Relatório rejeitado (tentativa %d/%d): %s", attempt, MAX_ATTEMPTS, "; ".join(problems))
     raise ReportValidationError(
         f"O relatório gerado foi rejeitado e não foi salvo: {'; '.join(problems)}. "
@@ -153,10 +278,24 @@ def generate_valid_insights(summary: str) -> str:
     )
 
 
+# ── Relatório ──────────────────────────────────────────────────
+
+def render_report(timestamp: str, findings: list[str], parts: dict) -> str:
+    lines = [f"# Insights — {timestamp}", "", "## 📌 Resumo Executivo", "", parts["resumo"], "",
+             "## 🔍 Principais Achados", ""]
+    lines += [f"- {finding}" for finding in findings]
+    lines += ["", "## ⚠️ Alertas ou Riscos", ""]
+    lines += [f"- {alert}" for alert in parts["alertas"]]
+    lines += ["", "## 🚀 Recomendações", ""]
+    lines += [f"{i}. {item}" for i, item in enumerate(parts["recomendacoes"], 1)]
+    return "\n".join(lines) + "\n"
+
+
 def run() -> str:
-    insights = generate_valid_insights(transform.run())
-    timestamp = datetime.now().strftime("%d/%m/%Y %H:%M")
-    report = f"# Insights — {timestamp}\n\n{insights}\n"
+    metrics = json.loads(transform.run())
+    findings = build_findings(metrics)
+    parts = generate_valid_insights(findings, metrics)
+    report = render_report(datetime.now().strftime("%d/%m/%Y %H:%M"), findings, parts)
     save_report(report)
     log.info("Análise concluída.")
     return report

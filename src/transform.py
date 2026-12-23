@@ -59,7 +59,7 @@ def highlights(frame: pd.DataFrame, categories: pd.DataFrame, average_price: flo
     cheapest = _first(categories, ["average_price", "category"], [True, True], ["category", "average_price"])
     rated = categories.dropna(subset=["average_rating"])
     rating_fields = ["category", "average_rating"]
-    product_fields = ["id", "title", "category", "price"]
+    product_fields = ["id", "title", "category", "price", "rating"]
     price_ratio = (
         round(most_expensive["average_price"] / cheapest["average_price"], 2)
         if cheapest["average_price"] > 0 else None
@@ -68,6 +68,7 @@ def highlights(frame: pd.DataFrame, categories: pd.DataFrame, average_price: flo
         "most_expensive_category": most_expensive,
         "cheapest_category": cheapest,
         "category_price_ratio": price_ratio,
+        "products_above_average_price": int((frame["price"] > average_price).sum()),
         "categories_above_average_price": sorted(
             categories.loc[categories["average_price"] > average_price, "category"].tolist()
         ),

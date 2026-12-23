@@ -18,9 +18,9 @@ Fake Store API → Ingestão → PostgreSQL (products)
 
 1. **Ingestão.** Baixa o catálogo, grava a resposta em `data/raw/products.json` e insere ou atualiza cada produto pelo ID da fonte. Produtos ausentes em uma importação posterior permanecem no banco.
 2. **Transformação.** Calcula as métricas com base nos produtos armazenados no PostgreSQL. A execução da transformação por script e a geração de relatórios também gravam o resumo em `data/raw/summary.json`.
-3. **Análise.** Envia o resumo de métricas ao Ollama local, valida o texto gerado e salva o Markdown no PostgreSQL. Cada geração bem-sucedida cria uma entrada com ID e data de criação.
+3. **Análise.** Monta o relatório em duas partes. Os **Principais Achados** são escritos pelo código a partir das métricas, então todo número, ranking e comparação do relatório vem do Pandas. O Ollama recebe só esses achados e escreve o resumo, os alertas e as recomendações, em JSON com formato fixo. O texto do modelo é validado antes de ser salvo no PostgreSQL. Cada geração bem-sucedida cria uma entrada com ID e data de criação.
 
-   A validação rejeita relatórios que citam valores em US$ ou R$ ausentes das métricas, usam reais em vez de dólares ou falam de vendas, receita, faturamento ou demanda. Um relatório rejeitado é gerado de novo uma vez. Se a segunda tentativa também falhar, nada é salvo e a API responde HTTP 502 com os problemas encontrados. A validação não detecta afirmações que trocam as categorias, como chamar de mais barata uma categoria cujo preço está correto.
+   A validação rejeita textos do modelo com números que não aparecem nos achados (algarismos em nomes de produtos são ignorados) ou com menções a vendas, receita, faturamento ou demanda. Um texto rejeitado é gerado de novo uma vez. Se a segunda tentativa também falhar, nada é salvo e a API responde HTTP 502 com os problemas encontrados. A validação não detecta interpretações erradas escritas sem números, como atribuir a uma categoria um fato que vale para o catálogo inteiro.
 4. **Consulta.** O FastAPI serve a API e os arquivos do painel. As métricas refletem o catálogo atual, enquanto cada relatório registra a análise feita no momento em que foi gerado.
 
 ### Métricas do catálogo
@@ -31,7 +31,7 @@ Fake Store API → Ingestão → PostgreSQL (products)
 | Preço médio | Média dos preços dos produtos, arredondada a duas casas decimais e exibida em USD no painel. |
 | Métricas por categoria | Quantidade de produtos, preço médio e nota média. O gráfico do painel exibe a quantidade por categoria. |
 | Produtos mais bem avaliados | Até cinco produtos com nota, ordenados por nota decrescente e por ID crescente em caso de empate. |
-| Destaques (`highlights`) | Comparações prontas para o relatório: categoria mais cara e mais barata, razão entre os dois preços médios, categorias acima do preço médio geral, categoria mais bem avaliada e pior avaliada (sem considerar categorias sem nota), e produtos mais caro e mais barato. Usam as médias arredondadas da tabela por categoria, e os empates são resolvidos pelo nome da categoria ou pelo menor ID. O modelo recebe esses destaques para não precisar comparar números sozinho. |
+| Destaques (`highlights`) | Comparações prontas para o relatório: categoria mais cara e mais barata, razão entre os dois preços médios, quantidade de produtos e lista de categorias acima do preço médio geral, categoria mais bem avaliada e pior avaliada (sem considerar categorias sem nota), e produtos mais caro e mais barato, com as notas. Usam as médias arredondadas da tabela por categoria, e os empates são resolvidos pelo nome da categoria ou pelo menor ID. O modelo recebe esses destaques para não precisar comparar números sozinho. |
 
 As médias de notas consideram os produtos com nota disponível e atribuem o mesmo peso a cada um. O catálogo fornece preços e avaliações. O prompt orienta o modelo a se limitar a esses dados ao escrever o resumo executivo, os principais achados, os alertas e as recomendações.
 
@@ -79,17 +79,19 @@ Edite o arquivo `.env` criado a partir de [.env.example](.env.example). Mantenha
 | `DB_HOST` | `localhost` | Host do PostgreSQL. |
 | `DB_PORT` | `5432` | Porta do PostgreSQL. |
 | `API_URL` | `https://fakestoreapi.com/products` | Endpoint que retorna o catálogo em JSON no formato da Fake Store. |
-| `OLLAMA_MODEL` | `qwen3.5:4b` | Nome do modelo instalado no Ollama. |
+| `OLLAMA_MODEL` | `qwen3:8b` | Nome do modelo instalado no Ollama. Precisa aceitar saída em JSON estruturado e respeitar `think: false`. |
 
 ### 3. Prepare o Ollama
 
 Abra o aplicativo Ollama ou execute `ollama serve` em um terminal se o serviço ainda estiver parado. Em outro terminal, baixe o modelo padrão. [Download do Ollama](https://ollama.com/download)
 
 ```bash
-ollama pull qwen3.5:4b
+ollama pull qwen3:8b
 ```
 
 O backend envia os pedidos de geração para `http://127.0.0.1:11434/api/chat`. Para usar outro modelo local, baixe-o com `ollama pull` e ajuste `OLLAMA_MODEL` antes de iniciar o servidor.
+
+O `qwen3:8b` foi escolhido numa comparação com o mesmo catálogo: todos os seus textos passaram na validação, contra metade dos textos do `qwen2.5:3b`, com cerca de 6 s por relatório numa RTX 3060 de 12 GB. Modelos menores funcionam, mas são rejeitados com mais frequência. Há variantes que sempre raciocinam, como o `qwen3:4b` instalado nos testes, que ignoram `think: false` e não servem.
 
 ## Uso pelo painel
 
@@ -191,7 +193,7 @@ python -m unittest discover -s tests -t .
 │       ├── dashboard.css
 │       └── dashboard.js
 └── tests/
-    ├── test_analyze.py    # Validação de relatórios com dublês do Ollama
+    ├── test_analyze.py    # Achados, validação e montagem do relatório
     └── test_transform.py  # Métricas e destaques com dados fixos
 ```
 
