@@ -1,8 +1,23 @@
 # Data Insights Pipeline com IA
 
 [![CI](https://github.com/aleesousa/data-insights-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/aleesousa/data-insights-pipeline/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Pandas](https://img.shields.io/badge/Pandas-150458?logo=pandas&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
 
-Pipeline em Python que importa o catálogo da Fake Store API para o PostgreSQL, calcula métricas com Pandas e gera relatórios em português do Brasil com um LLM: um modelo local no Ollama, por padrão, ou qualquer API compatível com a da OpenAI, como o Groq. Um painel web servido pelo FastAPI, com visual branco e dourado, permite explorar os produtos por categoria, acompanhar as métricas e consultar relatórios anteriores.
+Pipeline em Python que importa o catálogo da Fake Store API para o PostgreSQL, calcula métricas com Pandas e gera relatórios em português do Brasil com um LLM: um modelo local no Ollama, por padrão, ou qualquer API compatível com a da OpenAI, como o Groq. Um painel web servido pelo FastAPI permite explorar os produtos por categoria, acompanhar as métricas e consultar relatórios anteriores.
+
+## Destaques
+
+- **Números que não vêm do modelo.** Todo número, ranking e comparação do relatório é calculado pelo Pandas. O LLM só interpreta os achados prontos.
+- **Validação contra alucinação.** O texto do modelo é rejeitado se citar números que não estão nos achados ou falar de vendas e receita, dados que o catálogo não tem. Um texto rejeitado é gerado de novo, e nada inválido é salvo.
+- **Provedor de LLM configurável.** Ollama local por padrão, ou qualquer API compatível com a da OpenAI (Groq, OpenAI, OpenRouter), trocando só variáveis de ambiente.
+- **Pronto para rodar.** Um `docker compose up` sobe o PostgreSQL com o esquema aplicado e a API com o painel.
+- **Qualidade verificada.** Testes de unidade e de rota, lint com ruff e CI no GitHub Actions em Python 3.11 e 3.12, além de um teste do Docker Compose.
+- **Decisões documentadas.** Os ADRs em [docs/adr](docs/adr/README.md) registram as alternativas descartadas e as consequências aceitas.
 
 ## Como funciona
 
@@ -25,17 +40,7 @@ Fake Store API → Ingestão → PostgreSQL (products)
    A validação rejeita textos do modelo com números que não aparecem nos achados (algarismos em nomes de produtos são ignorados) ou com menções a vendas, receita, faturamento ou demanda. Um texto rejeitado é gerado de novo uma vez. Se a segunda tentativa também falhar, nada é salvo e a API responde HTTP 502 com os problemas encontrados. A validação não detecta interpretações erradas escritas sem números, como atribuir a uma categoria um fato que vale para o catálogo inteiro.
 4. **Consulta.** O FastAPI serve a API e os arquivos do painel. As métricas refletem o catálogo atual, enquanto cada relatório registra a análise feita no momento em que foi gerado.
 
-### Métricas do catálogo
-
-| Métrica | Como é calculada |
-| --- | --- |
-| Total de produtos e categorias | Contagem de itens persistidos e de categorias distintas. |
-| Preço médio | Média dos preços dos produtos, arredondada a duas casas decimais e exibida em USD no painel. |
-| Métricas por categoria | Quantidade de produtos, preço médio e nota média. O gráfico do painel exibe a quantidade por categoria. |
-| Produtos mais bem avaliados | Até cinco produtos com nota, ordenados por nota decrescente e por ID crescente em caso de empate. |
-| Destaques (`highlights`) | Comparações prontas para o relatório: categoria mais cara e mais barata, razão entre os dois preços médios, quantidade de produtos e lista de categorias acima do preço médio geral, categoria mais bem avaliada e pior avaliada (sem considerar categorias sem nota), e produtos mais caro e mais barato, com as notas. Usam as médias arredondadas da tabela por categoria, e os empates são resolvidos pelo nome da categoria ou pelo menor ID. O modelo recebe esses destaques para não precisar comparar números sozinho. |
-
-As médias de notas consideram os produtos com nota disponível e atribuem o mesmo peso a cada um. O catálogo fornece preços e avaliações. O prompt orienta o modelo a se limitar a esses dados ao escrever o resumo executivo, os principais achados, os alertas e as recomendações.
+O cálculo de cada métrica está descrito em [docs/metricas.md](docs/metricas.md).
 
 ## Início rápido com Docker
 
@@ -87,7 +92,7 @@ psql -h localhost -p 5432 -U postgres -d postgres -c 'CREATE DATABASE dados;'
 psql -h localhost -p 5432 -U postgres -d dados -v ON_ERROR_STOP=1 -f sql/schema.sql
 ```
 
-O esquema cria `products` para armazenar o catálogo e `insight_reports` para guardar o histórico. Use no aplicativo a conexão do usuário que criou as tabelas, pois o esquema ativa a segurança em nível de linha (RLS) e o backend acessa o PostgreSQL diretamente. Em instalações anteriores, a tabela `sales` pode continuar no banco. Importe o catálogo para preencher `products`.
+O esquema cria `products` para armazenar o catálogo e `insight_reports` para guardar o histórico. Use no aplicativo a conexão do usuário que criou as tabelas, pois o esquema ativa a segurança em nível de linha (RLS) e o backend acessa o PostgreSQL diretamente. Importe o catálogo para preencher `products`.
 
 #### Variáveis de ambiente
 
@@ -239,8 +244,11 @@ Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. 
 ├── pyproject.toml      # Metadados do projeto e configuração do ruff
 ├── requirements.txt    # Dependências Python
 ├── requirements-dev.txt  # Dependências de desenvolvimento
+├── LICENSE             # Licença MIT
 ├── docs/
-│   └── adr/            # Registros de decisão de arquitetura
+│   ├── adr/            # Registros de decisão de arquitetura
+│   └── metricas.md     # Como cada métrica é calculada
+├── specs/              # Especificação, plano e tarefas das funcionalidades
 ├── sql/
 │   └── schema.sql      # Tabelas do catálogo e dos relatórios
 ├── src/
@@ -269,6 +277,10 @@ Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. 
 
 As principais decisões do projeto, com as alternativas descartadas e as consequências aceitas, estão registradas em [docs/adr](docs/adr/README.md). Entre elas, por que os números do relatório vêm do Pandas e o modelo só interpreta, por que o provedor de LLM é configurável, com o Ollama local como padrão, e por que a ingestão nunca remove produtos.
 
+## Licença
+
+Distribuído sob a licença MIT. Veja [LICENSE](LICENSE).
+
 ## Autor
 
-Alexandre Pereira de Sousa
+**Alexandre Pereira de Sousa** · [Portfólio](https://alexandre-sousa.vercel.app/) · [LinkedIn](https://www.linkedin.com/in/alexandre-psousa/) · [GitHub](https://github.com/aleesousa)
