@@ -37,7 +37,28 @@ Fake Store API → Ingestão → PostgreSQL (products)
 
 As médias de notas consideram os produtos com nota disponível e atribuem o mesmo peso a cada um. O catálogo fornece preços e avaliações. O prompt orienta o modelo a se limitar a esses dados ao escrever o resumo executivo, os principais achados, os alertas e as recomendações.
 
-## Configuração
+## Início rápido com Docker
+
+Com o [Docker](https://docs.docker.com/get-started/get-docker/) instalado, um comando sobe o PostgreSQL, já com o esquema aplicado, e o painel:
+
+```bash
+docker compose up --build
+```
+
+Abra o [painel](http://127.0.0.1:8000) e clique em **Sincronizar catálogo**. Para gerar relatórios, a API usa o Ollama instalado no seu computador (`http://host.docker.internal:11434`). Siga o passo [3. Prepare o Ollama](#3-prepare-o-ollama) para instalar o modelo. No Linux, o Ollama escuta só em `127.0.0.1` por padrão; inicie-o com `OLLAMA_HOST=0.0.0.0` para que o container consiga acessá-lo. No Docker Desktop (Windows e macOS) isso não é necessário.
+
+Para rodar o Ollama também em container, defina `OLLAMA_URL_DOCKER=http://ollama:11434` no `.env` e use o perfil `ollama`:
+
+```bash
+docker compose --profile ollama up --build
+docker compose exec ollama ollama pull qwen3:8b
+```
+
+Sem GPU no container, o modelo roda na CPU e a geração fica bem mais lenta. O [compose.yaml](compose.yaml) traz comentado o trecho que libera a GPU NVIDIA, que exige o [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+
+O PostgreSQL do compose fica em `127.0.0.1:5433`, para não conflitar com uma instalação local na porta 5432. Os dados ficam no volume `pgdata`. O esquema só é aplicado quando esse volume é criado; `docker compose down --volumes` apaga o banco e recomeça do zero. As portas podem ser trocadas com `API_PORT` e `POSTGRES_PORT`, e a senha com `POSTGRES_PASSWORD`, no `.env`. O compose ignora o `DATABASE_URL` do `.env` e sempre usa o banco do container.
+
+## Configuração sem Docker
 
 Você precisa de Python 3.11 ou superior, acesso à fonte de produtos e um banco PostgreSQL local ou no Supabase. O Ollama com um modelo instalado é necessário para gerar novos relatórios. Produtos, métricas e relatórios já salvos podem ser consultados com o Ollama desligado.
 
@@ -82,6 +103,8 @@ Edite o arquivo `.env` criado a partir de [.env.example](.env.example). Mantenha
 | `DB_PORT` | `5432` | Porta do PostgreSQL. |
 | `API_URL` | `https://fakestoreapi.com/products` | Endpoint que retorna o catálogo em JSON no formato da Fake Store. |
 | `OLLAMA_MODEL` | `qwen3:8b` | Nome do modelo instalado no Ollama. Precisa aceitar saída em JSON estruturado e respeitar `think: false`. |
+| `OLLAMA_URL` | `http://127.0.0.1:11434` | Endereço do Ollama quando a API roda fora do Docker. |
+| `OLLAMA_URL_DOCKER` | `http://host.docker.internal:11434` | Endereço do Ollama visto de dentro do container da API. Use `http://ollama:11434` com o perfil `ollama`. |
 
 ### 3. Prepare o Ollama
 
@@ -91,7 +114,7 @@ Abra o aplicativo Ollama ou execute `ollama serve` em um terminal se o serviço 
 ollama pull qwen3:8b
 ```
 
-O backend envia os pedidos de geração para `http://127.0.0.1:11434/api/chat`. Para usar outro modelo local, baixe-o com `ollama pull` e ajuste `OLLAMA_MODEL` antes de iniciar o servidor.
+O backend envia os pedidos de geração para `/api/chat` no endereço de `OLLAMA_URL`, que por padrão é `http://127.0.0.1:11434`. Para usar outro modelo local, baixe-o com `ollama pull` e ajuste `OLLAMA_MODEL` antes de iniciar o servidor.
 
 O `qwen3:8b` foi escolhido numa comparação com o mesmo catálogo: todos os seus textos passaram na validação, contra metade dos textos do `qwen2.5:3b`, com cerca de 6 s por relatório numa RTX 3060 de 12 GB. Modelos menores funcionam, mas são rejeitados com mais frequência. Há variantes que sempre raciocinam, como o `qwen3:4b` instalado nos testes, que ignoram `think: false` e não servem.
 
@@ -169,7 +192,7 @@ ruff check .
 ruff format --check .
 ```
 
-Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. O [workflow de CI](.github/workflows/ci.yml) roda o lint e os testes em Python 3.11 e 3.12 a cada push na `main` e em cada pull request.
+Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. O [workflow de CI](.github/workflows/ci.yml) roda o lint, os testes em Python 3.11 e 3.12 e um teste do Docker Compose (sobe o banco e a API e consulta as rotas) a cada push na `main` e em cada pull request.
 
 ## Solução de problemas
 
@@ -178,7 +201,7 @@ Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. 
 | `/health` responde, mas o catálogo retorna HTTP 503 | Confira as credenciais, o host e a porta do PostgreSQL. Aplique `sql/schema.sql` no mesmo banco configurado no `.env`. |
 | HTTP 409 ao gerar relatório | Sincronize o catálogo se ele estiver vazio. Se outra operação estiver em andamento, aguarde sua conclusão. |
 | HTTP 502 ao sincronizar o catálogo | Verifique a conectividade com `API_URL` e se a fonte responde com uma lista JSON de produtos. |
-| HTTP 502 ao gerar relatório | Confirme que o Ollama está ativo na porta `11434`, confira `ollama list` e baixe o modelo configurado se necessário. Mensagens de tempo limite ou relatório vazio aparecem no painel. Se a mensagem disser que o relatório foi rejeitado, o modelo desrespeitou as métricas ou o prompt: tente novamente ou configure um modelo maior em `OLLAMA_MODEL`. |
+| HTTP 502 ao gerar relatório | Confirme que o Ollama está ativo no endereço de `OLLAMA_URL` (ou `OLLAMA_URL_DOCKER`, no Docker), confira `ollama list` e baixe o modelo configurado se necessário. Mensagens de tempo limite ou relatório vazio aparecem no painel. Se a mensagem disser que o relatório foi rejeitado, o modelo desrespeitou as métricas ou o prompt: tente novamente ou configure um modelo maior em `OLLAMA_MODEL`. |
 | HTTP 404 ao consultar um relatório | Gere o primeiro relatório ou consulte `GET /insights/history` para obter um ID existente. |
 
 ## Estrutura do projeto
@@ -188,6 +211,8 @@ Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. 
 ├── .github/workflows/
 │   └── ci.yml          # Lint e testes no GitHub Actions
 ├── .env.example        # Modelo de configuração
+├── compose.yaml        # PostgreSQL, API e Ollama opcional
+├── Dockerfile          # Imagem da API
 ├── pyproject.toml      # Metadados do projeto e configuração do ruff
 ├── requirements.txt    # Dependências Python
 ├── requirements-dev.txt  # Dependências de desenvolvimento
@@ -208,6 +233,7 @@ Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. 
 │       └── dashboard.js
 └── tests/
     ├── test_analyze.py    # Achados, validação e montagem do relatório
+    ├── test_config.py     # Leitura do endereço do Ollama
     ├── test_ordering.py   # Ordenação dos produtos por avaliação
     └── test_transform.py  # Métricas e destaques com dados fixos
 ```
