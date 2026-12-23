@@ -9,11 +9,11 @@ import requests
 
 if __package__:
     from . import transform
-    from .config import OLLAMA_MODEL
+    from .config import OLLAMA_MODEL, OLLAMA_URL
     from .db import save_report
 else:
     import transform
-    from config import OLLAMA_MODEL
+    from config import OLLAMA_MODEL, OLLAMA_URL
     from db import save_report
 
 logging.basicConfig(
@@ -22,7 +22,7 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-OLLAMA_CHAT_URL = "http://127.0.0.1:11434/api/chat"
+OLLAMA_CHAT_URL = f"{OLLAMA_URL}/api/chat"
 MAX_ATTEMPTS = 2
 
 # Os mesmos nomes exibidos no painel (src/static/dashboard.js).
@@ -215,7 +215,9 @@ def generate_insights(findings: list[str]) -> dict:
     except requests.Timeout as exc:
         raise OllamaError("O Ollama excedeu o tempo limite de resposta.") from exc
     except requests.RequestException as exc:
-        raise OllamaError("Ollama indisponível. Inicie o aplicativo ou execute ollama serve.") from exc
+        raise OllamaError(
+            f"Ollama indisponível em {OLLAMA_URL}. Inicie o aplicativo, execute ollama serve ou confira OLLAMA_URL."
+        ) from exc
 
     if response.status_code == 404:
         raise OllamaError(f"Modelo {OLLAMA_MODEL} ausente. Execute ollama pull {OLLAMA_MODEL}.")
