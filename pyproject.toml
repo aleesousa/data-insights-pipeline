@@ -1,7 +1,7 @@
 [project]
 name = "data-insights-pipeline"
 version = "0.1.0"
-description = "Pipeline que importa um catálogo de produtos, calcula métricas com Pandas e gera relatórios com IA."
+description = "Pipeline ETL com FastAPI e PostgreSQL que gera relatórios com LLM, com os números calculados pelo Pandas e validados contra alucinação."
 requires-python = ">=3.11"
 
 [tool.ruff]
