@@ -1,5 +1,6 @@
 # Sobe o PostgreSQL e o painel com `docker compose up --build`.
-# Por padrão a API usa o Ollama instalado no computador. Para rodar o Ollama
+# Por padrão a API usa o Ollama instalado no computador; com LLM_PROVIDER=openai
+# no .env, usa uma API hospedada e o Ollama não é necessário. Para rodar o Ollama
 # também em container, use `docker compose --profile ollama up --build` e
 # defina OLLAMA_URL_DOCKER=http://ollama:11434 no .env.
 
@@ -35,8 +36,12 @@ services:
       DB_NAME: dados
       DB_USER: postgres
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       OLLAMA_URL: ${OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:8b}
+      LLM_API_URL: ${LLM_API_URL:-https://api.groq.com/openai/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
       API_URL: ${API_URL:-https://fakestoreapi.com/products}
     extra_hosts:
       # Necessário no Linux; no Docker Desktop o nome já existe.

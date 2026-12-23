@@ -23,7 +23,7 @@ app = FastAPI(
     title="Data Insights Pipeline",
     description=(
         "Importa o catálogo da Fake Store para o PostgreSQL, calcula métricas com Pandas "
-        "e gera relatórios em português com um modelo local no Ollama."
+        "e gera relatórios em português com um LLM: o Ollama local ou uma API compatível com a da OpenAI."
     ),
     version="0.1.0",
 )
@@ -36,7 +36,7 @@ log = logging.getLogger(__name__)
 ERROR_DESCRIPTIONS = {
     404: "Relatório não encontrado.",
     409: "Outra execução em andamento ou catálogo vazio.",
-    502: "Falha na fonte de produtos ou no Ollama.",
+    502: "Falha na fonte de produtos ou no provedor de LLM.",
     503: "Banco indisponível ou esquema ausente.",
 }
 
@@ -91,7 +91,7 @@ def generate_report() -> str:
         return analyze.run()
     except transform.EmptyCatalogError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except analyze.OllamaError as exc:
+    except analyze.LLMError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 

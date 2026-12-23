@@ -1,20 +1,19 @@
-"""Monta relatórios com fatos calculados no código e interpretação de um modelo local no Ollama."""
+"""Monta relatórios com fatos calculados no código e a interpretação de um LLM."""
 
 import json
 import logging
 import re
 from datetime import datetime
 
-import requests
-
 if __package__:
-    from . import transform
-    from .config import OLLAMA_MODEL, OLLAMA_URL
+    from . import llm, transform
     from .db import save_report
+    from .llm import LLMError
 else:
+    import llm
     import transform
-    from config import OLLAMA_MODEL, OLLAMA_URL
     from db import save_report
+    from llm import LLMError
 
 logging.basicConfig(
     level=logging.INFO,
@@ -22,7 +21,6 @@ logging.basicConfig(
 )
 log = logging.getLogger(__name__)
 
-OLLAMA_CHAT_URL = f"{OLLAMA_URL}/api/chat"
 MAX_ATTEMPTS = 2
 
 # Os mesmos nomes exibidos no painel (src/static/dashboard.js).
@@ -66,11 +64,7 @@ NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 FORBIDDEN_PATTERN = re.compile(r"\b(vendas?|vendid[oa]s?|receitas?|faturamento|demandas?)\b", re.IGNORECASE)
 
 
-class OllamaError(RuntimeError):
-    """Falha na comunicação com o Ollama ou na resposta do modelo."""
-
-
-class ReportValidationError(OllamaError):
+class ReportValidationError(LLMError):
     """O texto do modelo desrespeita as restrições do prompt."""
 
 
@@ -196,41 +190,10 @@ def product_titles(metrics: dict) -> list[str]:
 
 
 def generate_insights(findings: list[str]) -> dict:
-    log.info("Gerando insights com Ollama (%s) …", OLLAMA_MODEL)
-    payload = {
-        "model": OLLAMA_MODEL,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": "Achados:\n" + "\n".join(f"- {f}" for f in findings)},
-        ],
-        "stream": False,
-        "think": False,
-        "format": RESPONSE_SCHEMA,
-        "options": {"temperature": 0.4, "num_predict": 1000},
-    }
-    try:
-        with requests.Session() as session:
-            session.trust_env = False
-            response = session.post(OLLAMA_CHAT_URL, json=payload, timeout=(5, 180), allow_redirects=False)
-    except requests.Timeout as exc:
-        raise OllamaError("O Ollama excedeu o tempo limite de resposta.") from exc
-    except requests.RequestException as exc:
-        raise OllamaError(
-            f"Ollama indisponível em {OLLAMA_URL}. Inicie o aplicativo, execute ollama serve ou confira OLLAMA_URL."
-        ) from exc
-
-    if response.status_code == 404:
-        raise OllamaError(f"Modelo {OLLAMA_MODEL} ausente. Execute ollama pull {OLLAMA_MODEL}.")
-    if response.status_code != 200:
-        raise OllamaError(f"Falha na geração local (HTTP {response.status_code} do Ollama).")
-
-    try:
-        content = response.json()["message"]["content"]
-    except (ValueError, TypeError, KeyError) as exc:
-        raise OllamaError("O Ollama retornou uma resposta inválida.") from exc
-    if not isinstance(content, str) or not content.strip():
-        raise OllamaError("O modelo local retornou um relatório vazio.")
-    return parse_insights(content)
+    provider = llm.get_provider()
+    log.info("Gerando insights com %s …", provider.description)
+    user = "Achados:\n" + "\n".join(f"- {f}" for f in findings)
+    return parse_insights(provider.complete(SYSTEM_PROMPT, user, RESPONSE_SCHEMA))
 
 
 def parse_insights(content: str) -> dict:
@@ -244,9 +207,9 @@ def parse_insights(content: str) -> dict:
             "recomendacoes": [item.strip() for item in data["recomendacoes"] if item.strip()],
         }
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
-        raise OllamaError("O modelo local retornou um relatório fora do formato esperado.") from exc
+        raise LLMError("O modelo retornou um relatório fora do formato esperado.") from exc
     if not all(parts.values()):
-        raise OllamaError("O modelo local retornou um relatório incompleto.")
+        raise LLMError("O modelo retornou um relatório incompleto.")
     return parts
 
 
@@ -315,7 +278,7 @@ def run() -> str:
 if __name__ == "__main__":
     report = run()
     print("\n" + "=" * 60)
-    print(f"INSIGHTS GERADOS COM OLLAMA ({OLLAMA_MODEL})")
+    print(f"INSIGHTS GERADOS COM {llm.get_provider().description.upper()}")
     print("=" * 60)
     print(report, end="")
     print("=" * 60 + "\n")

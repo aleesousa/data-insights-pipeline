@@ -22,8 +22,15 @@ DB_CONFIG = {
 }
 
 # ── IA ─────────────────────────────────────────────────────────
+# "ollama" (modelo local) ou "openai" (API hospedada compatível com a da OpenAI).
+LLM_PROVIDER = (os.getenv("LLM_PROVIDER") or "ollama").strip().lower()
+
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL") or "qwen3:8b"
 OLLAMA_URL = (os.getenv("OLLAMA_URL") or "http://127.0.0.1:11434").rstrip("/")
+
+LLM_API_URL = (os.getenv("LLM_API_URL") or "https://api.groq.com/openai/v1").rstrip("/")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
+LLM_MODEL = os.getenv("LLM_MODEL", "").strip()
 
 # ── API Externa ────────────────────────────────────────────────
 API_URL = os.getenv("API_URL", "https://fakestoreapi.com/products")

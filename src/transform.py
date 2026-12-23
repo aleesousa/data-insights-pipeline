@@ -1,4 +1,4 @@
-"""Calcula métricas do catálogo e prepara o contexto enviado ao Ollama."""
+"""Calcula métricas do catálogo e prepara o contexto enviado ao LLM."""
 
 import json
 

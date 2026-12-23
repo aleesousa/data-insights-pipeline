@@ -378,7 +378,7 @@ byId("generate").addEventListener("click", async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
   button.textContent = "Gerando relatório…";
-  status("report-status", "Aguardando o Ollama…");
+  status("report-status", "Aguardando o modelo de IA…");
   try {
     await request("/insights", { method: "POST" });
     await loadHistory();
