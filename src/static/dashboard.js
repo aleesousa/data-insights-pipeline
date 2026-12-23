@@ -209,16 +209,94 @@ async function loadMetrics() {
   }
 }
 
-function renderReport(markdown) {
-  const report = byId("report");
-  report.replaceChildren();
+const reportSections = [
+  { key: "resumo", match: "resumo", title: "Resumo executivo" },
+  { key: "recomendacoes", match: "recomenda", title: "Recomendações", note: "Da mais para a menos importante" },
+  { key: "alertas", match: "alerta", title: "Alertas e riscos" },
+  { key: "achados", match: "achado", title: "Principais achados", note: "Calculados a partir do catálogo, sem passar pelo modelo" },
+];
+
+const cleanText = (text) => text
+  .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "")
+  .replaceAll("**", "")
+  .replace(/\s+/g, " ")
+  .trim();
+
+const plainKey = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function parseReport(markdown) {
+  const parsed = { title: "", sections: [] };
+  let section = null;
   for (const line of markdown.split(/\r?\n/)) {
     const content = line.trim();
     if (!content || /^[-*_]{3,}$/.test(content)) continue;
-    const heading = /^#{1,6}\s+/.test(content);
-    const text = content.replace(/^#{1,6}\s+/, "").replaceAll("**", "");
-    report.append(element(heading ? "h3" : "p", text.replace(/^[-*]\s+/, "• ")));
+    if (/^#\s/.test(content)) {
+      parsed.title = cleanText(content.slice(2));
+    } else if (/^#{2,6}\s/.test(content)) {
+      const heading = cleanText(content.replace(/^#+\s/, ""));
+      const known = reportSections.find((item) => plainKey(heading).includes(item.match));
+      section = { heading, known, paragraphs: [], items: [], ordered: false };
+      parsed.sections.push(section);
+    } else {
+      if (!section) {
+        section = { heading: "", known: null, paragraphs: [], items: [], ordered: false };
+        parsed.sections.push(section);
+      }
+      const bullet = content.match(/^(?:[-*•]|(\d+)[.)])\s+(.*)$/);
+      if (bullet) {
+        section.items.push(cleanText(bullet[2]));
+        if (bullet[1]) section.ordered = true;
+      } else {
+        section.paragraphs.push(cleanText(content));
+      }
+    }
   }
+  return parsed;
+}
+
+function reportTitle(title) {
+  const when = title.match(/(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2})/);
+  return when ? `Relatório de ${when[1]} às ${when[2]}` : title || "Relatório";
+}
+
+function reportBlock(section) {
+  const block = element("section", "", `report-section ${section.known ? `report-${section.known.key}` : "report-generic"}`);
+  if (section.heading || section.known) {
+    const header = element("header", "", "report-section-heading");
+    header.append(element("h4", section.known?.title ?? section.heading));
+    if (section.known?.note) header.append(element("p", section.known.note));
+    block.append(header);
+  }
+  for (const paragraph of section.paragraphs) block.append(element("p", paragraph));
+  if (section.items.length) {
+    const list = element(section.ordered ? "ol" : "ul");
+    for (const item of section.items) list.append(element("li", item));
+    block.append(list);
+  }
+  return block;
+}
+
+function renderReport(markdown) {
+  const parsed = parseReport(markdown);
+  const order = (section) => {
+    const index = reportSections.findIndex((item) => item === section.known);
+    return index === -1 ? reportSections.length : index;
+  };
+  const sections = [...parsed.sections].sort((a, b) => order(a) - order(b));
+  const lead = sections.find((section) => section.known?.key === "resumo");
+  const actions = sections.filter((section) => ["recomendacoes", "alertas"].includes(section.known?.key));
+  const rest = sections.filter((section) => section !== lead && !actions.includes(section));
+
+  const report = byId("report");
+  const children = [element("h3", reportTitle(parsed.title), "report-title-text")];
+  if (lead) children.push(reportBlock(lead));
+  if (actions.length) {
+    const columns = element("div", "", "report-columns");
+    columns.append(...actions.map(reportBlock));
+    children.push(columns);
+  }
+  children.push(...rest.map(reportBlock));
+  report.replaceChildren(...children);
 }
 
 async function loadReport() {

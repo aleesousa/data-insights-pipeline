@@ -114,11 +114,15 @@ class RenderReportTest(unittest.TestCase):
         report = analyze.render_report("01/01/2027 10:00", FINDINGS, VALID)
         headings = [line for line in report.splitlines() if line.startswith("#")]
         self.assertEqual(headings, [
-            "# Insights — 01/01/2027 10:00", "## 📌 Resumo Executivo", "## 🔍 Principais Achados",
-            "## ⚠️ Alertas ou Riscos", "## 🚀 Recomendações",
+            "# Relatório de 01/01/2027 10:00", "## Resumo executivo", "## Principais achados",
+            "## Alertas e riscos", "## Recomendações",
         ])
         self.assertIn("- " + FINDINGS[0], report)
         self.assertIn("2. Destacar Moda feminina.", report)
+
+    def test_sem_emojis(self):
+        report = analyze.render_report("01/01/2027 10:00", FINDINGS, VALID)
+        self.assertTrue(all(ord(char) < 0x2000 for char in report), report)
 
 
 class RunTest(unittest.TestCase):
