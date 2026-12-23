@@ -80,9 +80,20 @@ métricas) não pode depender dele.
 - Toda funcionalidade nova ou mudança de comportamento visível MUST atualizar o README
   (configuração, variáveis, métricas ou uso, conforme o caso).
 - Testes MUST NOT depender do LLM real nem de serviços externos; usar dublês ou dados fixos.
+- Exceção para o painel estático (HTML, CSS e JavaScript servidos pelo FastAPI): enquanto o
+  projeto não tiver ferramenta de teste de front-end, o comportamento do painel MAY ser
+  validado por um roteiro manual no `quickstart.md` da funcionalidade, desde que:
+  - a regra de negócio (ordenação, filtros com regra, cálculos) fique no Python e tenha teste
+    automatizado; o JavaScript apenas apresenta e encaminha dados;
+  - o roteiro liste passos e resultados esperados verificáveis;
+  - o roteiro seja executado antes de concluir a mudança.
+- Adicionar uma ferramenta de teste de front-end continua sujeito ao princípio I e MUST ser
+  justificado por uma necessidade concreta.
 
 **Justificativa:** testes protegem o determinismo das métricas, e o README é a principal
-porta de entrada do projeto.
+porta de entrada do projeto. Manter a regra de negócio no Python preserva a cobertura
+automatizada onde o risco é maior, sem exigir uma cadeia de ferramentas de front-end para um
+painel pequeno e sem build.
 
 ### VIII. Conventional Commits
 
@@ -107,6 +118,8 @@ porta de entrada do projeto.
 - Antes de concluir uma mudança, verificar: testes passando, README atualizado, esquema
   idempotente (se alterado), ausência de segredos no diff e funcionamento com o LLM
   desligado (se a mudança tocar a API ou o painel).
+- Se a mudança tocar o painel, o roteiro manual do `quickstart.md` da funcionalidade MUST ser
+  executado e seus resultados conferidos antes de concluir a mudança.
 - Planos e especificações do Spec Kit MUST incluir uma verificação de conformidade com
   esta constituição; desvios MUST ser justificados por escrito no plano.
 
@@ -121,4 +134,4 @@ porta de entrada do projeto.
 - Toda revisão de código e todo plano de funcionalidade MUST verificar a conformidade com
   os princípios acima.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
+**Version**: 1.1.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
