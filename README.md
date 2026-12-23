@@ -180,6 +180,8 @@ python -m unittest discover -s tests -t .
 .
 ├── .env.example       # Modelo de configuração
 ├── requirements.txt   # Dependências Python
+├── docs/
+│   └── adr/            # Registros de decisão de arquitetura
 ├── sql/
 │   └── schema.sql      # Tabelas do catálogo e dos relatórios
 ├── src/
@@ -197,6 +199,10 @@ python -m unittest discover -s tests -t .
     ├── test_analyze.py    # Achados, validação e montagem do relatório
     └── test_transform.py  # Métricas e destaques com dados fixos
 ```
+
+## Decisões de arquitetura
+
+As principais decisões do projeto, com as alternativas descartadas e as consequências aceitas, estão registradas em [docs/adr](docs/adr/README.md). Entre elas, por que os números do relatório vêm do Pandas e o modelo só interpreta, por que o LLM roda localmente e por que a ingestão nunca remove produtos.
 
 ## Autor
 
