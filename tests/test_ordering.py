@@ -10,7 +10,13 @@ from src.transform import order_by_rating
 
 
 def product(id, rating, rating_count=0):
-    return {"id": id, "title": f"Produto {id}", "category": "electronics", "rating": rating, "rating_count": rating_count}
+    return {
+        "id": id,
+        "title": f"Produto {id}",
+        "category": "electronics",
+        "rating": rating,
+        "rating_count": rating_count,
+    }
 
 
 def ids(products):

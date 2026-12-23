@@ -42,16 +42,18 @@ def load_to_db(data: list[dict]) -> None:
     try:
         for item in data:
             rating = item.get("rating") or {}
-            rows.append((
-                int(item["id"]),
-                item["title"],
-                item["category"],
-                item.get("description", ""),
-                Decimal(str(item["price"])),
-                item.get("image"),
-                rating.get("rate"),
-                rating.get("count", 0),
-            ))
+            rows.append(
+                (
+                    int(item["id"]),
+                    item["title"],
+                    item["category"],
+                    item.get("description", ""),
+                    Decimal(str(item["price"])),
+                    item.get("image"),
+                    rating.get("rate"),
+                    rating.get("count", 0),
+                )
+            )
     except (AttributeError, InvalidOperation, KeyError, TypeError, ValueError) as exc:
         raise CatalogError("A fonte retornou um produto inválido.") from exc
 

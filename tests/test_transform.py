@@ -23,7 +23,9 @@ class HighlightsTest(unittest.TestCase):
         self.highlights = transform(CATALOG)["highlights"]
 
     def test_categorias_extremas_de_preco(self):
-        self.assertEqual(self.highlights["most_expensive_category"], {"category": "electronics", "average_price": 500.0})
+        self.assertEqual(
+            self.highlights["most_expensive_category"], {"category": "electronics", "average_price": 500.0}
+        )
         self.assertEqual(self.highlights["cheapest_category"], {"category": "clothing", "average_price": 30.0})
         self.assertEqual(self.highlights["category_price_ratio"], 16.67)
 

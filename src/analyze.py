@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from datetime import datetime
+
 import requests
 
 if __package__:
@@ -62,9 +63,7 @@ RESPONSE_SCHEMA = {
 }
 
 NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
-FORBIDDEN_PATTERN = re.compile(
-    r"\b(vendas?|vendid[oa]s?|receitas?|faturamento|demandas?)\b", re.IGNORECASE
-)
+FORBIDDEN_PATTERN = re.compile(r"\b(vendas?|vendid[oa]s?|receitas?|faturamento|demandas?)\b", re.IGNORECASE)
 
 
 class OllamaError(RuntimeError):
@@ -76,6 +75,7 @@ class ReportValidationError(OllamaError):
 
 
 # ── Fatos calculados ───────────────────────────────────────────
+
 
 def money(value: float) -> str:
     text = f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
@@ -150,14 +150,16 @@ def build_findings(metrics: dict) -> list[str]:
     by_price = sorted(metrics["categories"], key=lambda c: (-c["average_price"], c["category"]))
     findings.append(
         "Categorias do maior para o menor preço médio: "
-        + ", ".join(f"{label(c['category'])} ({money(c['average_price'])})" for c in by_price) + "."
+        + ", ".join(f"{label(c['category'])} ({money(c['average_price'])})" for c in by_price)
+        + "."
     )
     rated_categories = [c for c in metrics["categories"] if c["average_rating"] is not None]
     if len(rated_categories) > 1:
         by_rating = sorted(rated_categories, key=lambda c: (-c["average_rating"], c["category"]))
         findings.append(
             "Categorias da maior para a menor nota média: "
-            + ", ".join(f"{label(c['category'])} ({decimal(c['average_rating'])})" for c in by_rating) + "."
+            + ", ".join(f"{label(c['category'])} ({decimal(c['average_rating'])})" for c in by_rating)
+            + "."
         )
 
     top, bottom = h["most_expensive_product"], h["cheapest_product"]
@@ -178,8 +180,7 @@ def build_findings(metrics: dict) -> list[str]:
 
     if metrics["top_products"]:
         ranking = "; ".join(
-            f"{product_name(p)} ({label(p['category'])}, nota {decimal(p['rating'])})"
-            for p in metrics["top_products"]
+            f"{product_name(p)} ({label(p['category'])}, nota {decimal(p['rating'])})" for p in metrics["top_products"]
         )
         findings.append(f"Produtos com as maiores notas: {ranking}.")
     return findings
@@ -192,6 +193,7 @@ def product_titles(metrics: dict) -> list[str]:
 
 
 # ── Interpretação pelo modelo ──────────────────────────────────
+
 
 def generate_insights(findings: list[str]) -> dict:
     log.info("Gerando insights com Ollama (%s) …", OLLAMA_MODEL)
@@ -209,9 +211,7 @@ def generate_insights(findings: list[str]) -> dict:
     try:
         with requests.Session() as session:
             session.trust_env = False
-            response = session.post(
-                OLLAMA_CHAT_URL, json=payload, timeout=(5, 180), allow_redirects=False
-            )
+            response = session.post(OLLAMA_CHAT_URL, json=payload, timeout=(5, 180), allow_redirects=False)
     except requests.Timeout as exc:
         raise OllamaError("O Ollama excedeu o tempo limite de resposta.") from exc
     except requests.RequestException as exc:
@@ -280,9 +280,18 @@ def generate_valid_insights(findings: list[str], metrics: dict) -> dict:
 
 # ── Relatório ──────────────────────────────────────────────────
 
+
 def render_report(timestamp: str, findings: list[str], parts: dict) -> str:
-    lines = [f"# Relatório de {timestamp}", "", "## Resumo executivo", "", parts["resumo"], "",
-             "## Principais achados", ""]
+    lines = [
+        f"# Relatório de {timestamp}",
+        "",
+        "## Resumo executivo",
+        "",
+        parts["resumo"],
+        "",
+        "## Principais achados",
+        "",
+    ]
     lines += [f"- {finding}" for finding in findings]
     lines += ["", "## Alertas e riscos", ""]
     lines += [f"- {alert}" for alert in parts["alertas"]]

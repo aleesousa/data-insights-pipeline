@@ -37,11 +37,7 @@ def transform(products: list[dict]) -> dict:
         .sort_values(["products", "category"], ascending=[False, True])
         .round(2)
     )
-    top_products = (
-        frame.dropna(subset=["rating"])
-        .sort_values(["rating", "id"], ascending=[False, True])
-        .head(5)
-    )
+    top_products = frame.dropna(subset=["rating"]).sort_values(["rating", "id"], ascending=[False, True]).head(5)
     average_price = None if frame.empty else round(float(frame["price"].mean()), 2)
     return {
         "product_count": len(frame),
@@ -72,10 +68,13 @@ def highlights(frame: pd.DataFrame, categories: pd.DataFrame, average_price: flo
     rated = categories.dropna(subset=["average_rating"])
     rating_fields = ["category", "average_rating"]
     product_fields = ["id", "title", "category", "price", "rating"]
-    price_ratio = (
-        round(most_expensive["average_price"] / cheapest["average_price"], 2)
-        if cheapest["average_price"] > 0 else None
-    )
+    best_rated = worst_rated = None
+    if not rated.empty:
+        best_rated = _first(rated, ["average_rating", "category"], [False, True], rating_fields)
+        worst_rated = _first(rated, ["average_rating", "category"], [True, True], rating_fields)
+    price_ratio = None
+    if cheapest["average_price"] > 0:
+        price_ratio = round(most_expensive["average_price"] / cheapest["average_price"], 2)
     return {
         "most_expensive_category": most_expensive,
         "cheapest_category": cheapest,
@@ -84,8 +83,8 @@ def highlights(frame: pd.DataFrame, categories: pd.DataFrame, average_price: flo
         "categories_above_average_price": sorted(
             categories.loc[categories["average_price"] > average_price, "category"].tolist()
         ),
-        "best_rated_category": None if rated.empty else _first(rated, ["average_rating", "category"], [False, True], rating_fields),
-        "worst_rated_category": None if rated.empty else _first(rated, ["average_rating", "category"], [True, True], rating_fields),
+        "best_rated_category": best_rated,
+        "worst_rated_category": worst_rated,
         "most_expensive_product": _first(frame, ["price", "id"], [False, True], product_fields),
         "cheapest_product": _first(frame, ["price", "id"], [True, True], product_fields),
     }

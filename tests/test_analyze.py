@@ -42,14 +42,19 @@ class BuildFindingsTest(unittest.TestCase):
     def test_achados_usam_os_valores_das_metricas(self):
         text = "\n".join(FINDINGS)
         self.assertIn("O catálogo tem 5 produtos em 3 categorias, com preço médio geral de US$ 332,00.", text)
-        self.assertIn("Eletrônicos é a categoria mais cara, com preço médio de US$ 650,00, e Moda feminina é a mais barata, com US$ 30,00.", text)
+        self.assertIn(
+            "Eletrônicos é a categoria mais cara, com preço médio de US$ 650,00, "
+            "e Moda feminina é a mais barata, com US$ 30,00.",
+            text,
+        )
         self.assertIn("1 de 5 produtos custam mais que o preço médio geral", text)
         self.assertIn("Moda feminina tem a maior nota média (4,45), e Eletrônicos tem a menor (3,00).", text)
         self.assertIn("O produto mais caro é Monitor 4K 27 (Eletrônicos, US$ 1.200,00, nota 2,00)", text)
 
     def test_rankings_de_categorias(self):
         self.assertIn(
-            "Categorias do maior para o menor preço médio: Eletrônicos (US$ 650,00), Joias (US$ 300,00), Moda feminina (US$ 30,00).",
+            "Categorias do maior para o menor preço médio: "
+            "Eletrônicos (US$ 650,00), Joias (US$ 300,00), Moda feminina (US$ 30,00).",
             FINDINGS,
         )
         self.assertIn(
@@ -113,10 +118,16 @@ class RenderReportTest(unittest.TestCase):
     def test_secoes_em_ordem(self):
         report = analyze.render_report("01/01/2027 10:00", FINDINGS, VALID)
         headings = [line for line in report.splitlines() if line.startswith("#")]
-        self.assertEqual(headings, [
-            "# Relatório de 01/01/2027 10:00", "## Resumo executivo", "## Principais achados",
-            "## Alertas e riscos", "## Recomendações",
-        ])
+        self.assertEqual(
+            headings,
+            [
+                "# Relatório de 01/01/2027 10:00",
+                "## Resumo executivo",
+                "## Principais achados",
+                "## Alertas e riscos",
+                "## Recomendações",
+            ],
+        )
         self.assertIn("- " + FINDINGS[0], report)
         self.assertIn("2. Destacar Moda feminina.", report)
 
@@ -125,14 +136,18 @@ class RenderReportTest(unittest.TestCase):
         self.assertTrue(all(ord(char) < 0x2000 for char in report), report)
 
 
+INVALID = {**VALID, "resumo": "Vendas em alta."}
+
+
 class RunTest(unittest.TestCase):
     summary = json.dumps(METRICS)
-    invalid = {**VALID, "resumo": "Vendas em alta."}
 
     def run_with(self, *responses):
-        with mock.patch.object(analyze.transform, "run", return_value=self.summary), \
-             mock.patch.object(analyze, "generate_insights", side_effect=list(responses)) as generate, \
-             mock.patch.object(analyze, "save_report") as save:
+        with (
+            mock.patch.object(analyze.transform, "run", return_value=self.summary),
+            mock.patch.object(analyze, "generate_insights", side_effect=list(responses)) as generate,
+            mock.patch.object(analyze, "save_report") as save,
+        ):
             try:
                 return analyze.run(), generate, save
             except analyze.ReportValidationError as exc:
@@ -145,12 +160,12 @@ class RunTest(unittest.TestCase):
         self.assertIn(FINDINGS[0], report)
 
     def test_tenta_novamente_quando_o_primeiro_e_invalido(self):
-        report, generate, save = self.run_with(self.invalid, VALID)
+        report, generate, save = self.run_with(INVALID, VALID)
         self.assertEqual(generate.call_count, 2)
         save.assert_called_once_with(report)
 
     def test_relatorio_invalido_nao_e_salvo(self):
-        error, _, save = self.run_with(self.invalid, self.invalid)
+        error, _, save = self.run_with(INVALID, INVALID)
         self.assertIsInstance(error, analyze.ReportValidationError)
         self.assertIn("não foi salvo", str(error))
         save.assert_not_called()
