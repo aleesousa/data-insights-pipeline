@@ -75,7 +75,7 @@ def health() -> dict[str, str]:
 
 @app.get("/products", summary="Listar produtos importados")
 def products():
-    return db.list_products()
+    return transform.order_by_rating(db.list_products())
 
 
 @app.post("/products/import", summary="Sincronizar catálogo da Fake Store")

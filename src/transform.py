@@ -16,6 +16,18 @@ class EmptyCatalogError(ValueError):
     """O catálogo ainda não contém produtos."""
 
 
+def order_by_rating(products: list[dict]) -> list[dict]:
+    """Ordena por nota decrescente, avaliações decrescentes e ID; produtos sem nota vão para o fim."""
+
+    def key(product: dict) -> tuple:
+        rating = product["rating"]
+        if rating is None:
+            return (1, 0, 0, product["id"])
+        return (0, -float(rating), -product["rating_count"], product["id"])
+
+    return sorted(products, key=key)
+
+
 def transform(products: list[dict]) -> dict:
     frame = pd.DataFrame(products, columns=["id", "title", "category", "price", "rating"])
     frame[["price", "rating"]] = frame[["price", "rating"]].astype(float)
