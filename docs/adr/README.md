@@ -9,10 +9,11 @@ Decisões que valem só para uma funcionalidade ficam no `research.md` da spec c
 | Nº | Decisão | Status |
 | --- | --- | --- |
 | [0001](0001-numeros-do-pandas-e-llm-so-interpreta.md) | Os números do relatório vêm do código, e o LLM só interpreta | Aceita |
-| [0002](0002-llm-local-com-ollama.md) | LLM local com Ollama | Aceita |
+| [0002](0002-llm-local-com-ollama.md) | LLM local com Ollama | Substituída por 0006 |
 | [0003](0003-postgresql-como-fonte-da-verdade.md) | PostgreSQL como fonte da verdade, com RLS e acesso direto pelo backend | Aceita |
 | [0004](0004-ingestao-por-upsert-sem-remocao.md) | Ingestão por upsert, sem remover produtos | Aceita |
 | [0005](0005-painel-estatico-sem-framework.md) | Painel estático em JavaScript puro, com regras no Python | Aceita |
+| [0006](0006-provedor-de-llm-configuravel.md) | Provedor de LLM configurável, com o Ollama como padrão | Aceita |
 
 ## Como escrever um ADR
 

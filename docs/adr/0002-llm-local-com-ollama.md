@@ -1,6 +1,6 @@
 # 0002. LLM local com Ollama
 
-- **Status**: Aceita
+- **Status**: Substituída por [0006](0006-provedor-de-llm-configuravel.md)
 - **Data**: 2026-12-17
 
 ## Contexto
