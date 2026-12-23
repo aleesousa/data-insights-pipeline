@@ -9,7 +9,10 @@ const categories = {
   "women's clothing": "Moda feminina",
 };
 const categoryLabel = (name) => Object.hasOwn(categories, name) ? categories[name] : name;
+const svgNamespace = "http://www.w3.org/2000/svg";
 let catalog = [];
+let catalogRequest = null;
+let activeCategory = null;
 let reportRequest = 0;
 
 function element(tag, content = "", className = "") {
@@ -34,6 +37,20 @@ async function request(path, options) {
   return response;
 }
 
+function plural(count, singular, pluralForm) {
+  return `${number.format(count)} ${count === 1 ? singular : pluralForm}`;
+}
+
+function starIcon() {
+  const svg = document.createElementNS(svgNamespace, "svg");
+  const use = document.createElementNS(svgNamespace, "use");
+  svg.setAttribute("class", "icon star");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "#icon-star");
+  svg.append(use);
+  return svg;
+}
+
 function productCard(product) {
   const card = element("article", "", "card");
   const photo = element("div", "", "photo");
@@ -53,42 +70,107 @@ function productCard(product) {
 
   const content = element("div", "", "card-body");
   const footer = element("div", "", "card-footer");
-  const rating = product.rating === null ? "Sem nota" : `${number.format(product.rating)}/5 · ${number.format(product.rating_count)} avaliações`;
-  footer.append(element("strong", currency.format(product.price)), element("span", rating, "rating"));
+  const rating = element("span", "", "rating");
+  if (product.rating === null) {
+    rating.textContent = "Sem nota";
+  } else {
+    rating.append(starIcon(), `${number.format(product.rating)}/5 · ${plural(product.rating_count, "avaliação", "avaliações")}`);
+  }
+  footer.append(element("strong", currency.format(product.price)), rating);
   content.append(element("p", categoryLabel(product.category), "product-category"), element("h2", product.title), footer);
   card.append(photo, content);
   return card;
 }
 
+function parseRoute() {
+  const hash = window.location.hash;
+  if (hash === "#insights") return { panel: "insights", category: null };
+  if (!hash.startsWith("#produtos/")) return { panel: "products", category: null };
+  const raw = hash.slice("#produtos/".length);
+  try {
+    return { panel: "products", category: decodeURIComponent(raw) || null };
+  } catch {
+    return { panel: "products", category: raw };
+  }
+}
+
+const categoryHash = (name) => name ? `#produtos/${encodeURIComponent(name)}` : "#produtos";
+
+function buildCategories(products) {
+  const counts = new Map();
+  for (const product of products) counts.set(product.category, (counts.get(product.category) ?? 0) + 1);
+  return [...counts]
+    .map(([name, count]) => ({ name, label: categoryLabel(name), count }))
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+}
+
+function renderCategoryNav(categoryList, route) {
+  const items = [{ name: null, label: "Todas as categorias" }, ...categoryList].map((category) => {
+    const item = element("li");
+    const link = element("a", category.label);
+    link.href = categoryHash(category.name);
+    if (route.panel === "products" && route.category === category.name) link.setAttribute("aria-current", "page");
+    item.append(link);
+    return item;
+  });
+  byId("category-nav").replaceChildren(...items);
+}
+
+function renderCategorySelect(categoryList) {
+  const select = byId("category");
+  select.replaceChildren(new Option("Todas as categorias", ""), ...categoryList.map((category) => new Option(category.label, category.name)));
+  select.value = activeCategory ?? "";
+}
+
 function renderProducts() {
   const query = byId("search").value.trim().toLocaleLowerCase("pt-BR");
-  const category = byId("category").value;
-  const shown = catalog.filter((product) =>
-    (!category || category === product.category) && product.title.toLocaleLowerCase("pt-BR").includes(query)
-  );
+  const inCategory = catalog.filter((product) => !activeCategory || product.category === activeCategory);
+  const shown = inCategory.filter((product) => product.title.toLocaleLowerCase("pt-BR").includes(query));
   byId("product-grid").replaceChildren(...shown.map(productCard));
-  byId("product-count").textContent = shown.length
-    ? `${number.format(shown.length)} de ${number.format(catalog.length)} produtos`
-    : catalog.length ? "Nenhum produto encontrado para esses filtros." : "";
+  let count = "";
+  if (shown.length) count = `${number.format(shown.length)} de ${plural(inCategory.length, "produto", "produtos")}`;
+  else if (inCategory.length) count = activeCategory ? "Nenhum produto desta categoria corresponde à busca." : "Nenhum produto corresponde à busca.";
+  byId("product-count").textContent = count;
 }
 
 async function loadProducts() {
   status("products-status", "Carregando catálogo…");
   try {
     catalog = await (await request("/products")).json();
-    const select = byId("category");
-    const selected = select.value;
-    const names = [...new Set(catalog.map((product) => product.category))];
-    names.sort((a, b) => categoryLabel(a).localeCompare(categoryLabel(b), "pt-BR"));
-    select.replaceChildren(new Option("Todas as categorias", ""), ...names.map((name) => new Option(categoryLabel(name), name)));
-    select.value = names.includes(selected) ? selected : "";
-    renderProducts();
-    status("products-status", catalog.length ? "" : "Sincronize o catálogo para carregar os primeiros produtos.");
+    status("products-status", "");
     return true;
   } catch (error) {
     status("products-status", error.message, true);
     return false;
   }
+}
+
+function ensureCatalog(reload = false) {
+  if (reload || !catalogRequest) {
+    catalogRequest = loadProducts().then((loaded) => {
+      if (!loaded) catalogRequest = null;
+      return loaded;
+    });
+  }
+  return catalogRequest;
+}
+
+function showCategory(requested) {
+  const categoryList = buildCategories(catalog);
+  const category = categoryList.find((item) => item.name === requested) ?? null;
+  const notFound = requested !== null && category === null;
+  if (notFound) history.replaceState(null, "", "#produtos");
+  activeCategory = category?.name ?? null;
+  renderCategoryNav(categoryList, { panel: "products", category: activeCategory });
+  renderCategorySelect(categoryList);
+  byId("products-title").textContent = category ? category.label : "Todas as categorias";
+  byId("products-description").textContent = category
+    ? `${plural(category.count, "produto", "produtos")} nesta categoria, dos mais bem avaliados para os demais.`
+    : `${plural(catalog.length, "produto", "produtos")} em ${plural(categoryList.length, "categoria", "categorias")}, dos mais bem avaliados para os demais.`;
+  renderProducts();
+  if (notFound) status("products-status", "Categoria não encontrada. Exibindo todas as categorias.");
+  else status("products-status", catalog.length ? "" : "Sincronize o catálogo para carregar os primeiros produtos.");
+  return !notFound;
 }
 
 function metricRow(label, value) {
@@ -170,8 +252,9 @@ async function loadHistory() {
   }
 }
 
-function showPanel() {
-  const insights = window.location.hash === "#insights";
+async function showPanel() {
+  const route = parseRoute();
+  const insights = route.panel === "insights";
   byId("products-panel").hidden = insights;
   byId("insights-panel").hidden = !insights;
   byId(insights ? "insights-link" : "products-link").setAttribute("aria-current", "page");
@@ -179,13 +262,17 @@ function showPanel() {
   if (insights) {
     loadMetrics();
     loadHistory();
-  } else {
-    loadProducts();
+    if (await ensureCatalog()) renderCategoryNav(buildCategories(catalog), route);
+  } else if (await ensureCatalog()) {
+    const current = parseRoute();
+    if (current.panel === "products") showCategory(current.category);
   }
 }
 
 byId("search").addEventListener("input", renderProducts);
-byId("category").addEventListener("change", renderProducts);
+byId("category").addEventListener("change", (event) => {
+  window.location.hash = categoryHash(event.currentTarget.value);
+});
 byId("reports").addEventListener("change", loadReport);
 byId("import").addEventListener("click", async (event) => {
   const button = event.currentTarget;
@@ -193,7 +280,14 @@ byId("import").addEventListener("click", async (event) => {
   status("products-status", "Sincronizando produtos da Fake Store…");
   try {
     const result = await (await request("/products/import", { method: "POST" })).json();
-    if (await loadProducts()) status("products-status", `${number.format(result.imported)} produtos sincronizados.`);
+    if (await ensureCatalog(true)) {
+      const route = parseRoute();
+      if (route.panel !== "products") {
+        renderCategoryNav(buildCategories(catalog), route);
+      } else if (showCategory(route.category)) {
+        status("products-status", `${plural(result.imported, "produto sincronizado", "produtos sincronizados")}.`);
+      }
+    }
     if (!byId("insights-panel").hidden) loadMetrics();
   } catch (error) {
     status("products-status", error.message, true);

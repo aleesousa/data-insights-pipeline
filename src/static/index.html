@@ -34,6 +34,9 @@
       <a href="#produtos" id="products-link">
         <svg class="icon" aria-hidden="true"><use href="#icon-box"/></svg> Produtos
       </a>
+      <ul id="category-nav" class="category-nav" aria-label="Categorias">
+        <li><a href="#produtos">Todas as categorias</a></li>
+      </ul>
     </nav>
     <div class="source">
       <svg class="icon" aria-hidden="true"><use href="#icon-database"/></svg>
@@ -61,11 +64,11 @@
           <dt>Produtos no catálogo</dt><dd id="metric-products">—</dd>
         </div>
         <div>
-          <span class="metric-icon violet" aria-hidden="true"><svg class="icon"><use href="#icon-layers"/></svg></span>
+          <span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="#icon-layers"/></svg></span>
           <dt>Categorias</dt><dd id="metric-categories">—</dd>
         </div>
         <div>
-          <span class="metric-icon amber" aria-hidden="true"><svg class="icon"><use href="#icon-currency"/></svg></span>
+          <span class="metric-icon" aria-hidden="true"><svg class="icon"><use href="#icon-currency"/></svg></span>
           <dt>Preço médio (USD)</dt><dd id="metric-price">—</dd>
         </div>
       </dl>
@@ -108,8 +111,8 @@
     <section id="products-panel" aria-labelledby="products-title" hidden>
       <header class="page-heading">
         <div>
-          <h1 id="products-title">Catálogo de produtos</h1>
-          <p>Busque e filtre os produtos importados da Fake Store.</p>
+          <h1 id="products-title">Todas as categorias</h1>
+          <p id="products-description">Produtos importados da Fake Store, dos mais bem avaliados para os demais.</p>
         </div>
         <button id="import" type="button">
           <svg class="icon" aria-hidden="true"><use href="#icon-sync"/></svg>
