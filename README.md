@@ -1,5 +1,7 @@
 # Data Insights Pipeline com IA
 
+[![CI](https://github.com/aleesousa/data-insights-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/aleesousa/data-insights-pipeline/actions/workflows/ci.yml)
+
 Pipeline em Python que importa o catálogo da Fake Store API para o PostgreSQL, calcula métricas com Pandas e gera relatórios em português do Brasil com um modelo local no Ollama. Um painel web servido pelo FastAPI, com visual branco e dourado, permite explorar os produtos por categoria, acompanhar as métricas e consultar relatórios anteriores.
 
 ## Como funciona
@@ -156,13 +158,18 @@ python src/analyze.py
 
 Execute `src/transform.py` separadamente para inspecionar as métricas sem chamar o Ollama. Os arquivos em `data/raw/` são gerados durante a execução e ignorados pelo Git.
 
-## Testes
+## Testes e qualidade de código
 
-Os testes usam dados fixos e não acessam o banco, a Fake Store nem o Ollama.
+Os testes usam dados fixos e não acessam o banco, a Fake Store nem o Ollama. O [ruff](https://docs.astral.sh/ruff/) verifica o estilo e a formatação, com a configuração em [pyproject.toml](pyproject.toml).
 
 ```bash
+python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -t .
+ruff check .
+ruff format --check .
 ```
+
+Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. O [workflow de CI](.github/workflows/ci.yml) roda o lint e os testes em Python 3.11 e 3.12 a cada push na `main` e em cada pull request.
 
 ## Solução de problemas
 
@@ -178,8 +185,12 @@ python -m unittest discover -s tests -t .
 
 ```text
 .
-├── .env.example       # Modelo de configuração
-├── requirements.txt   # Dependências Python
+├── .github/workflows/
+│   └── ci.yml          # Lint e testes no GitHub Actions
+├── .env.example        # Modelo de configuração
+├── pyproject.toml      # Metadados do projeto e configuração do ruff
+├── requirements.txt    # Dependências Python
+├── requirements-dev.txt  # Dependências de desenvolvimento
 ├── docs/
 │   └── adr/            # Registros de decisão de arquitetura
 ├── sql/
@@ -197,6 +208,7 @@ python -m unittest discover -s tests -t .
 │       └── dashboard.js
 └── tests/
     ├── test_analyze.py    # Achados, validação e montagem do relatório
+    ├── test_ordering.py   # Ordenação dos produtos por avaliação
     └── test_transform.py  # Métricas e destaques com dados fixos
 ```
 
