@@ -18,7 +18,9 @@ Fake Store API → Ingestão → PostgreSQL (products)
 
 1. **Ingestão.** Baixa o catálogo, grava a resposta em `data/raw/products.json` e insere ou atualiza cada produto pelo ID da fonte. Produtos ausentes em uma importação posterior permanecem no banco.
 2. **Transformação.** Calcula as métricas com base nos produtos armazenados no PostgreSQL. A execução da transformação por script e a geração de relatórios também gravam o resumo em `data/raw/summary.json`.
-3. **Análise.** Envia o resumo de métricas ao Ollama local e salva o Markdown gerado no PostgreSQL. Cada geração bem-sucedida cria uma entrada com ID e data de criação.
+3. **Análise.** Envia o resumo de métricas ao Ollama local, valida o texto gerado e salva o Markdown no PostgreSQL. Cada geração bem-sucedida cria uma entrada com ID e data de criação.
+
+   A validação rejeita relatórios que citam valores em US$ ou R$ ausentes das métricas, usam reais em vez de dólares ou falam de vendas, receita, faturamento ou demanda. Um relatório rejeitado é gerado de novo uma vez. Se a segunda tentativa também falhar, nada é salvo e a API responde HTTP 502 com os problemas encontrados. A validação não detecta afirmações que trocam as categorias, como chamar de mais barata uma categoria cujo preço está correto.
 4. **Consulta.** O FastAPI serve a API e os arquivos do painel. As métricas refletem o catálogo atual, enquanto cada relatório registra a análise feita no momento em que foi gerado.
 
 ### Métricas do catálogo
@@ -166,7 +168,7 @@ python -m unittest discover -s tests -t .
 | `/health` responde, mas o catálogo retorna HTTP 503 | Confira as credenciais, o host e a porta do PostgreSQL. Aplique `sql/schema.sql` no mesmo banco configurado no `.env`. |
 | HTTP 409 ao gerar relatório | Sincronize o catálogo se ele estiver vazio. Se outra operação estiver em andamento, aguarde sua conclusão. |
 | HTTP 502 ao sincronizar o catálogo | Verifique a conectividade com `API_URL` e se a fonte responde com uma lista JSON de produtos. |
-| HTTP 502 ao gerar relatório | Confirme que o Ollama está ativo na porta `11434`, confira `ollama list` e baixe o modelo configurado se necessário. Mensagens de tempo limite ou relatório vazio aparecem no painel. |
+| HTTP 502 ao gerar relatório | Confirme que o Ollama está ativo na porta `11434`, confira `ollama list` e baixe o modelo configurado se necessário. Mensagens de tempo limite ou relatório vazio aparecem no painel. Se a mensagem disser que o relatório foi rejeitado, o modelo desrespeitou as métricas ou o prompt: tente novamente ou configure um modelo maior em `OLLAMA_MODEL`. |
 | HTTP 404 ao consultar um relatório | Gere o primeiro relatório ou consulte `GET /insights/history` para obter um ID existente. |
 
 ## Estrutura do projeto
@@ -189,6 +191,7 @@ python -m unittest discover -s tests -t .
 │       ├── dashboard.css
 │       └── dashboard.js
 └── tests/
+    ├── test_analyze.py    # Validação de relatórios com dublês do Ollama
     └── test_transform.py  # Métricas e destaques com dados fixos
 ```
 
