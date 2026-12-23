@@ -1,6 +1,6 @@
 # Data Insights Pipeline com IA
 
-Pipeline em Python que importa o catálogo da Fake Store API para o PostgreSQL, calcula métricas com Pandas e gera relatórios em português do Brasil com um modelo local no Ollama. Um painel web servido pelo FastAPI permite explorar os produtos, acompanhar as métricas e consultar relatórios anteriores.
+Pipeline em Python que importa o catálogo da Fake Store API para o PostgreSQL, calcula métricas com Pandas e gera relatórios em português do Brasil com um modelo local no Ollama. Um painel web servido pelo FastAPI, com visual branco e dourado, permite explorar os produtos por categoria, acompanhar as métricas e consultar relatórios anteriores.
 
 ## Como funciona
 
@@ -101,10 +101,11 @@ Inicie o servidor a partir da raiz do projeto, com o ambiente virtual ativo.
 python -m uvicorn src.api:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-1. Abra o [painel Data Insights](http://127.0.0.1:8000). Na aba **Produtos**, clique em **Sincronizar catálogo** para fazer a primeira importação.
-2. Busque produtos pelo título ou filtre por categoria. Os cartões exibem imagem, preço, nota e quantidade de avaliações quando há nota disponível.
-3. Abra a aba **Insights** para consultar os totais, o preço médio, a distribuição por categoria e os produtos mais bem avaliados. As métricas abrangem todo o catálogo, independentemente dos filtros da aba **Produtos**.
-4. Clique em **Gerar relatório** e aguarde o Ollama. Selecione a data no **Histórico de relatórios** para consultar uma análise anterior.
+1. Abra o [painel Data Insights](http://127.0.0.1:8000). Na área **Produtos**, clique em **Sincronizar catálogo** para fazer a primeira importação.
+2. Escolha uma categoria no menu lateral ou na lista **Categoria**. Cada categoria tem uma página própria, com endereço como `http://127.0.0.1:8000/#produtos/electronics`, que pode ser salvo, compartilhado e navegado com voltar e avançar. **Todas as categorias** (`#produtos`) exibe o catálogo inteiro, e um endereço de categoria inexistente volta para essa página com um aviso.
+3. Em todas as páginas, os produtos aparecem do mais bem avaliado para o menos avaliado: nota decrescente, depois mais avaliações e depois menor ID. Produtos sem nota ficam por último. A busca pelo título filtra dentro da categoria aberta e mantém essa ordem. Os cartões exibem imagem, preço, nota e quantidade de avaliações quando há nota disponível.
+4. Abra a **Visão geral** para consultar os totais, o preço médio, a distribuição por categoria e os produtos mais bem avaliados. As métricas abrangem todo o catálogo, independentemente da categoria aberta em **Produtos**.
+5. Clique em **Gerar relatório** e aguarde o Ollama. Selecione a data no **Histórico de relatórios** para consultar uma análise anterior.
 
 Use um único worker para que o bloqueio em memória da API impeça importações e gerações simultâneas. Esses POSTs ficam abertos até a conclusão da operação.
 
@@ -116,7 +117,7 @@ Com o servidor ativo, abra a [documentação interativa do FastAPI](http://127.0
 | --- | --- |
 | `GET /` | Painel web. |
 | `GET /health` | JSON `{"status":"ok"}`. Verifica apenas se a API responde. |
-| `GET /products` | Lista JSON dos produtos armazenados, ordenada por ID. |
+| `GET /products` | Lista JSON dos produtos armazenados, ordenada por nota decrescente, quantidade de avaliações decrescente e ID crescente, com os produtos sem nota no fim. |
 | `POST /products/import` | Sincroniza o catálogo e retorna o campo JSON `imported` com a quantidade de itens recebidos e processados. |
 | `GET /insights/metrics` | JSON com totais, preço médio, métricas por categoria, ranking por nota e destaques. |
 | `POST /insights` | Gera, salva e retorna um relatório em `text/markdown`. |
