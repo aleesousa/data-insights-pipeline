@@ -136,7 +136,7 @@ Use um único worker para que o bloqueio em memória da API impeça importaçõe
 
 ## Uso pela API
 
-Com o servidor ativo, abra a [documentação interativa do FastAPI](http://127.0.0.1:8000/docs).
+Com o servidor ativo, abra a [documentação interativa do FastAPI](http://127.0.0.1:8000/docs). Cada rota traz o schema da resposta e os erros possíveis; os modelos ficam em [src/schemas.py](src/schemas.py).
 
 | Método e rota | Retorno |
 | --- | --- |
@@ -183,7 +183,7 @@ Execute `src/transform.py` separadamente para inspecionar as métricas sem chama
 
 ## Testes e qualidade de código
 
-Os testes usam dados fixos e não acessam o banco, a Fake Store nem o Ollama. O [ruff](https://docs.astral.sh/ruff/) verifica o estilo e a formatação, com a configuração em [pyproject.toml](pyproject.toml).
+Os testes usam dados fixos e não acessam o banco, a Fake Store nem o Ollama. Os testes de rota usam o `TestClient` do FastAPI e cobrem as respostas de sucesso, os erros (404, 409, 422, 502 e 503) e o bloqueio de execuções simultâneas. O [ruff](https://docs.astral.sh/ruff/) verifica o estilo e a formatação, com a configuração em [pyproject.toml](pyproject.toml).
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -227,12 +227,14 @@ Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. 
 │   ├── ingest.py       # Coleta HTTP e atualização do catálogo
 │   ├── transform.py    # Agregações com Pandas
 │   ├── analyze.py      # Geração de relatórios com Ollama
+│   ├── schemas.py      # Modelos de resposta da API (Pydantic)
 │   └── static/
 │       ├── index.html
 │       ├── dashboard.css
 │       └── dashboard.js
 └── tests/
     ├── test_analyze.py    # Achados, validação e montagem do relatório
+    ├── test_api.py        # Rotas HTTP, erros e documentação OpenAPI
     ├── test_config.py     # Leitura do endereço do Ollama
     ├── test_ordering.py   # Ordenação dos produtos por avaliação
     └── test_transform.py  # Métricas e destaques com dados fixos
