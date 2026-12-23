@@ -39,7 +39,7 @@ As médias de notas consideram os produtos com nota disponível e atribuem o mes
 
 ## Configuração
 
-Você precisa de Python 3.11 ou superior, acesso à fonte de produtos e um banco PostgreSQL local ou no Supabase. O Ollama com um modelo instalado é necessário para gerar novos relatórios. Produtos, métricas e relatórios já salvos podem ser consultados com o Ollama desligado.
+Você precisa de Python 3.12 ou superior, acesso à fonte de produtos e um banco PostgreSQL local ou no Supabase. O Ollama com um modelo instalado é necessário para gerar novos relatórios. Produtos, métricas e relatórios já salvos podem ser consultados com o Ollama desligado.
 
 ### 1. Prepare o ambiente Python
 
@@ -169,7 +169,7 @@ ruff check .
 ruff format --check .
 ```
 
-Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. O [workflow de CI](.github/workflows/ci.yml) roda o lint e os testes em Python 3.11 e 3.12 a cada push na `main` e em cada pull request.
+Use `ruff check --fix .` e `ruff format .` para corrigir o que for automático. O [workflow de CI](.github/workflows/ci.yml) roda o lint e os testes em Python 3.12 e 3.15 a cada push na `main` e em cada pull request.
 
 ## Solução de problemas
 
