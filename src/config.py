@@ -22,7 +22,7 @@ DB_CONFIG = {
 }
 
 # ── IA ─────────────────────────────────────────────────────────
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL") or "qwen3.5:4b"
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL") or "qwen3:8b"
 
 # ── API Externa ────────────────────────────────────────────────
 API_URL = os.getenv("API_URL", "https://fakestoreapi.com/products")

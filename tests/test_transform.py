@@ -37,7 +37,14 @@ class HighlightsTest(unittest.TestCase):
 
     def test_produtos_extremos(self):
         self.assertEqual(self.highlights["most_expensive_product"]["id"], 1)
-        self.assertEqual(self.highlights["cheapest_product"], {"id": 4, "title": "Produto 4", "category": "clothing", "price": 20.0})
+        self.assertEqual(
+            self.highlights["cheapest_product"],
+            {"id": 4, "title": "Produto 4", "category": "clothing", "price": 20.0, "rating": 4.5},
+        )
+
+    def test_produtos_acima_do_preco_medio(self):
+        # Preço médio geral: 272,00; apenas 900 e 300 ficam acima.
+        self.assertEqual(self.highlights["products_above_average_price"], 2)
 
     def test_valores_coincidem_com_metricas_por_categoria(self):
         metrics = transform(CATALOG)
