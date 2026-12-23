@@ -14,11 +14,11 @@ load_dotenv(PROJECT_DIR / ".env")
 # ── Banco de dados ─────────────────────────────────────────────
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DB_CONFIG = {
-    "dbname":   os.getenv("DB_NAME",     "dados"),
-    "user":     os.getenv("DB_USER",     "postgres"),
+    "dbname": os.getenv("DB_NAME", "dados"),
+    "user": os.getenv("DB_USER", "postgres"),
     "password": os.getenv("DB_PASSWORD", ""),
-    "host":     os.getenv("DB_HOST",     "localhost"),
-    "port":     os.getenv("DB_PORT") or "5432",
+    "host": os.getenv("DB_HOST", "localhost"),
+    "port": os.getenv("DB_PORT") or "5432",
 }
 
 # ── IA ─────────────────────────────────────────────────────────
