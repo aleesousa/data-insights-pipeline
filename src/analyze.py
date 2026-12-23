@@ -25,7 +25,13 @@ SYSTEM_PROMPT = """
 Você é um analista de dados sênior especializado em e-commerce.
 Analise as métricas do catálogo e gere insights acionáveis para uma equipe não técnica.
 Escreva em português do Brasil e baseie seus achados apenas nos dados fornecidos.
-Os dados descrevem produtos, preços e avaliações. Não infira vendas, receita ou demanda.
+Os dados descrevem produtos, preços e avaliações. Não infira vendas, receita ou demanda
+e não crie seções sobre produtos mais vendidos.
+Os preços estão em dólares americanos: escreva os valores como US$ (por exemplo, US$ 26,29).
+Para comparações entre categorias e produtos, use o campo "highlights", que já traz a
+categoria mais cara, a mais barata, a mais bem avaliada, a pior avaliada e os produtos
+extremos. Não calcule médias, diferenças ou rankings por conta própria: cite os números
+exatamente como aparecem nos dados, sempre com a categoria a que pertencem.
 
 Estruture sua resposta em:
 1. 📌 Resumo Executivo (2–3 frases)

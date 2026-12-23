@@ -30,13 +30,51 @@ def transform(products: list[dict]) -> dict:
         .sort_values(["rating", "id"], ascending=[False, True])
         .head(5)
     )
-    average_price = frame["price"].mean()
+    average_price = None if frame.empty else round(float(frame["price"].mean()), 2)
     return {
         "product_count": len(frame),
         "category_count": len(categories),
-        "average_price": None if frame.empty else round(float(average_price), 2),
+        "average_price": average_price,
         "categories": json.loads(categories.to_json(orient="records")),
         "top_products": json.loads(top_products.to_json(orient="records")),
+        "highlights": highlights(frame, categories, average_price),
+    }
+
+
+def _first(frame: pd.DataFrame, by: list[str], ascending: list[bool], fields: list[str]) -> dict:
+    row = frame.sort_values(by, ascending=ascending).iloc[0]
+    return json.loads(row[fields].to_json())
+
+
+def highlights(frame: pd.DataFrame, categories: pd.DataFrame, average_price: float | None) -> dict | None:
+    """Comparações prontas para o LLM não precisar comparar números.
+
+    Usa as médias por categoria já arredondadas, para coincidir com os valores em `categories`.
+    Empates são resolvidos pelo nome da categoria ou pelo ID do produto, em ordem crescente.
+    """
+    if frame.empty:
+        return None
+
+    most_expensive = _first(categories, ["average_price", "category"], [False, True], ["category", "average_price"])
+    cheapest = _first(categories, ["average_price", "category"], [True, True], ["category", "average_price"])
+    rated = categories.dropna(subset=["average_rating"])
+    rating_fields = ["category", "average_rating"]
+    product_fields = ["id", "title", "category", "price"]
+    price_ratio = (
+        round(most_expensive["average_price"] / cheapest["average_price"], 2)
+        if cheapest["average_price"] > 0 else None
+    )
+    return {
+        "most_expensive_category": most_expensive,
+        "cheapest_category": cheapest,
+        "category_price_ratio": price_ratio,
+        "categories_above_average_price": sorted(
+            categories.loc[categories["average_price"] > average_price, "category"].tolist()
+        ),
+        "best_rated_category": None if rated.empty else _first(rated, ["average_rating", "category"], [False, True], rating_fields),
+        "worst_rated_category": None if rated.empty else _first(rated, ["average_rating", "category"], [True, True], rating_fields),
+        "most_expensive_product": _first(frame, ["price", "id"], [False, True], product_fields),
+        "cheapest_product": _first(frame, ["price", "id"], [True, True], product_fields),
     }
 
 
